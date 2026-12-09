@@ -189,191 +189,212 @@ fun KeywordManagerScreen(
     }
 
     Box(modifier = modifier.fillMaxSize()) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+        // #68 (batch 6): the whole page is ONE LazyColumn. It used to be
+        // a fixed Column holding the (very tall) Adult Block card, the
+        // Block Log card, the search field and a weight(1f) list: the
+        // card alone is taller than the screen, so everything below it
+        // — the "Sites you added yourself" rows at the card's bottom
+        // and the entire custom-words list — was pushed off-screen and
+        // could never be seen, even though the entries were stored
+        // correctly all along. As lazy items in a single scrolling
+        // list, every section is reachable and every added word/site
+        // is visible.
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                horizontal = 20.dp,
+                vertical = 12.dp
+            )
         ) {
-            Text(
-                text = "Blocked Content Rules",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-            Text(
-                text = "Manage your custom words & domains that trigger immediate screen lockdown",
-                style = MaterialTheme.typography.bodySmall,
-                color = ObsidianTextSecondary,
-                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
-            )
+            item {
+                Text(
+                    text = "Blocked Content Rules",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                Text(
+                    text = "Manage your custom words & domains that trigger immediate screen lockdown",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ObsidianTextSecondary,
+                    modifier = Modifier.padding(top = 4.dp, bottom = 16.dp)
+                )
+            }
 
             // Adult Site Blocking card (#12/#13): the single toggle that
             // replaced the Adult Preset, with the downloadable list's
             // status and a manual update action. The list also refreshes
             // itself weekly in the background.
-            AdultBlockCard(
-                adultBlockEnabled = adultBlockEnabled,
-                onToggleAdultBlock = onToggleAdultBlock,
-                blocklistDomainCount = blocklistDomainCount,
-                blocklistLastUpdatedMs = blocklistLastUpdatedMs,
-                isBlocklistUpdating = isBlocklistUpdating,
-                onUpdateBlocklistNow = onUpdateBlocklistNow,
-                userBlocklistDomains = userBlocklistDomains,
-                onAddUserBlocklistDomain = onAddUserBlocklistDomain,
-                onRemoveUserBlocklistDomain = onRemoveUserBlocklistDomain,
-                blocklistSources = blocklistSources,
-                onRemoveBlocklistSource = onRemoveBlocklistSource,
-                onAddBlocklistSource = onAddBlocklistSource,
-                onRestoreDefaultBlocklistSources = onRestoreDefaultBlocklistSources,
-                sourceUpdateStates = sourceUpdateStates,
-                onUpdateBlocklistSource = onUpdateBlocklistSource,
-                onSearchBlocklistDomains = onSearchBlocklistDomains
-            )
+            item {
+                AdultBlockCard(
+                    adultBlockEnabled = adultBlockEnabled,
+                    onToggleAdultBlock = onToggleAdultBlock,
+                    blocklistDomainCount = blocklistDomainCount,
+                    blocklistLastUpdatedMs = blocklistLastUpdatedMs,
+                    isBlocklistUpdating = isBlocklistUpdating,
+                    onUpdateBlocklistNow = onUpdateBlocklistNow,
+                    userBlocklistDomains = userBlocklistDomains,
+                    onAddUserBlocklistDomain = onAddUserBlocklistDomain,
+                    onRemoveUserBlocklistDomain = onRemoveUserBlocklistDomain,
+                    blocklistSources = blocklistSources,
+                    onRemoveBlocklistSource = onRemoveBlocklistSource,
+                    onAddBlocklistSource = onAddBlocklistSource,
+                    onRestoreDefaultBlocklistSources = onRestoreDefaultBlocklistSources,
+                    sourceUpdateStates = sourceUpdateStates,
+                    onUpdateBlocklistSource = onUpdateBlocklistSource,
+                    onSearchBlocklistDomains = onSearchBlocklistDomains
+                )
+            }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            item { Spacer(modifier = Modifier.height(12.dp)) }
 
             // Block Log entry (#14): every blocked page with its
             // screenshot and reason, in the freed Adult Preset slot.
-            BlockLogCard(
-                incidentCount = incidents.size,
-                onOpen = { showBlockLog = true }
-            )
+            item {
+                BlockLogCard(
+                    incidentCount = incidents.size,
+                    onOpen = { showBlockLog = true }
+                )
+            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            item { Spacer(modifier = Modifier.height(14.dp)) }
 
             // Search Field
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text("Search rules...") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Default.Search,
-                        contentDescription = "Search",
-                        tint = ObsidianTextSecondary
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Clear",
-                                tint = ObsidianTextSecondary
-                            )
+            item {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("Search rules...") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = "Search",
+                            tint = ObsidianTextSecondary
+                        )
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Clear",
+                                    tint = ObsidianTextSecondary
+                                )
+                            }
                         }
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("rules_search_field"),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = CrimsonPrimary,
-                    unfocusedBorderColor = ObsidianBorder,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rules_search_field"),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = CrimsonPrimary,
+                        unfocusedBorderColor = ObsidianBorder,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White
+                    )
                 )
-            )
+            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            item { Spacer(modifier = Modifier.height(14.dp)) }
 
             // Multi-select toolbar (#15): visible only while selecting
             // custom rules. Delete applies to every selected id at once.
             if (isSelectionMode) {
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("custom_selection_toolbar"),
-                    colors = CardDefaults.cardColors(containerColor = ObsidianCard),
-                    shape = RoundedCornerShape(12.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, CrimsonPrimary)
-                ) {
-                    Row(
+                item {
+                    Card(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .testTag("custom_selection_toolbar"),
+                        colors = CardDefaults.cardColors(containerColor = ObsidianCard),
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, CrimsonPrimary)
                     ) {
-                        IconButton(
-                            onClick = { exitSelectionMode() },
-                            modifier = Modifier.testTag("custom_selection_cancel_button")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = "Cancel selection",
-                                tint = ObsidianTextSecondary
-                            )
-                        }
-                        Text(
-                            text = "${selectedIds.size} selected",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                        TextButton(
-                            onClick = {
-                                selectedIds = KeywordSelection.selectAll(
-                                    selectedIds,
-                                    filteredList.map { it.id }
+                            IconButton(
+                                onClick = { exitSelectionMode() },
+                                modifier = Modifier.testTag("custom_selection_cancel_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Close,
+                                    contentDescription = "Cancel selection",
+                                    tint = ObsidianTextSecondary
                                 )
-                            },
-                            modifier = Modifier.testTag("custom_selection_select_all_button")
-                        ) {
-                            Text(text = "Select all", color = CrimsonPrimary)
-                        }
-                        IconButton(
-                            onClick = {
-                                val idsToDelete = selectedIds
-                                exitSelectionMode()
-                                idsToDelete.forEach { id -> onDeleteKeyword(id) }
-                            },
-                            enabled = selectedIds.isNotEmpty(),
-                            modifier = Modifier.testTag("custom_selection_delete_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = "Delete selected",
-                                tint = if (selectedIds.isNotEmpty()) CrimsonPrimary
-                                else ObsidianTextSecondary
+                            }
+                            Text(
+                                text = "${selectedIds.size} selected",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White
                             )
+                            Spacer(modifier = Modifier.weight(1f))
+                            TextButton(
+                                onClick = {
+                                    selectedIds = KeywordSelection.selectAll(
+                                        selectedIds,
+                                        filteredList.map { it.id }
+                                    )
+                                },
+                                modifier = Modifier.testTag("custom_selection_select_all_button")
+                            ) {
+                                Text(text = "Select all", color = CrimsonPrimary)
+                            }
+                            IconButton(
+                                onClick = {
+                                    val idsToDelete = selectedIds
+                                    exitSelectionMode()
+                                    idsToDelete.forEach { id -> onDeleteKeyword(id) }
+                                },
+                                enabled = selectedIds.isNotEmpty(),
+                                modifier = Modifier.testTag("custom_selection_delete_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = "Delete selected",
+                                    tint = if (selectedIds.isNotEmpty()) CrimsonPrimary
+                                    else ObsidianTextSecondary
+                                )
+                            }
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                item { Spacer(modifier = Modifier.height(12.dp)) }
             }
 
             if (filteredList.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Default.Block,
-                            contentDescription = null,
-                            tint = ObsidianTextSecondary,
-                            modifier = Modifier.size(48.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (searchQuery.isNotEmpty()) "No matching rules found"
-                            else "No custom rules added yet",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = ObsidianTextSecondary
-                        )
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(220.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                imageVector = Icons.Default.Block,
+                                contentDescription = null,
+                                tint = ObsidianTextSecondary,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = if (searchQuery.isNotEmpty()) "No matching rules found"
+                                else "No custom rules added yet",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ObsidianTextSecondary
+                            )
+                        }
                     }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filteredList, key = { it.id }) { item ->
+                items(filteredList, key = { it.id }) { item ->
+                    Box(modifier = Modifier.padding(bottom = 8.dp)) {
                         CustomKeywordRow(
                             keyword = item,
                             isSelectionMode = isSelectionMode,
@@ -393,6 +414,9 @@ fun KeywordManagerScreen(
                     }
                 }
             }
+
+            // Room for the FAB, so the last rows can scroll clear of it.
+            item { Spacer(modifier = Modifier.height(84.dp)) }
         }
 
         // FAB to add custom keywords/domains
