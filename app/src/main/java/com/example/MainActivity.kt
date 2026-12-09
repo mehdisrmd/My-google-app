@@ -106,7 +106,6 @@ import com.example.ui.keywords.SourceUpdateUiState
 import com.example.ui.limits.AppLimitsAndSectionsScreen
 import com.example.ui.lockdown.LockdownActivity
 import com.example.ui.panic.PanicModeDialog
-import com.example.ui.quiz.ScientificAddictionQuizDialog
 import com.example.ui.report.ReportBugDialog
 import com.example.ui.security.PinLockOverlay
 import com.example.ui.security.BlackoutPrivacyCurtain
@@ -350,11 +349,6 @@ fun MainContent(
     var currentTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
     var showPanicModeDialog by remember { mutableStateOf(false) }
     var showReportBugDialog by remember { mutableStateOf(false) }
-
-    val hasCompletedQuiz by preferences.hasCompletedQuiz.collectAsStateWithLifecycle()
-    var showAddictionQuizDialog by remember {
-        mutableStateOf(!preferences.hasCompletedOnboardingQuiz())
-    }
 
     // #52 (batch 4): POST_NOTIFICATIONS is NEVER requested at launch.
     // The permission is asked for only from inside the app — the
@@ -750,7 +744,6 @@ fun MainContent(
                         },
                         onOpenTestSandbox = {},
                         onOpenPanicMode = { showPanicModeDialog = true },
-                        onOpenAddictionQuiz = { showAddictionQuizDialog = true },
                         onResetAppFromScratch = {},
                         modifier = Modifier.padding(innerPadding)
                     )
@@ -766,7 +759,6 @@ fun MainContent(
                             preferences.resetStreak(reason)
                         },
                         onOpenPanicMode = { showPanicModeDialog = true },
-                        onOpenAddictionQuiz = { showAddictionQuizDialog = true },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -1011,21 +1003,6 @@ fun MainContent(
             if (showReportBugDialog) {
                 ReportBugDialog(
                     onDismiss = { showReportBugDialog = false }
-                )
-            }
-
-            // NoBeep-Style Scientific Addiction Assessment Quiz (Item 16: First launch + Retake)
-            if (showAddictionQuizDialog) {
-                ScientificAddictionQuizDialog(
-                    isFirstLaunchOnboarding = !hasCompletedQuiz,
-                    onQuizCompleted = { scorePercent, severityEn, severityFa ->
-                        preferences.saveAddictionQuizResult(
-                            scorePercent = scorePercent,
-                            severityEn = severityEn,
-                            severityFa = severityFa
-                        )
-                    },
-                    onDismiss = { showAddictionQuizDialog = false }
                 )
             }
         }

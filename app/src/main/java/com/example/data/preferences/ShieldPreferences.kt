@@ -59,16 +59,11 @@ class ShieldPreferences(private val context: Context) {
                 "I am reclaiming my focus, energy, and self-respect. A 5-minute urge is never worth trading my clean streak."
             val preservedDark = prefs.getBoolean(KEY_IS_DARK_THEME, true)
             val preservedPersian = prefs.getBoolean(KEY_IS_PERSIAN_LANGUAGE, false)
-            // The seasonal theme and the quiz result are the user's own
-            // choices/results, not protection state. The manual reset
-            // (resetAllPreferencesToFreshScratch) already keeps them; this
-            // first-run wipe used to silently drop them.
+            // The seasonal theme is the user's own choice, not
+            // protection state. The manual reset
+            // (resetAllPreferencesToFreshScratch) already keeps it; this
+            // first-run wipe used to silently drop it.
             val preservedSeasonal = prefs.getString(KEY_SEASONAL_THEME, null)
-            val hadQuiz = prefs.contains(KEY_HAS_COMPLETED_QUIZ)
-            val preservedQuizDone = prefs.getBoolean(KEY_HAS_COMPLETED_QUIZ, false)
-            val preservedQuizScore = prefs.getInt(KEY_QUIZ_SCORE_PERCENT, -1)
-            val preservedQuizSevEn = prefs.getString(KEY_QUIZ_SEVERITY_EN, null)
-            val preservedQuizSevFa = prefs.getString(KEY_QUIZ_SEVERITY_FA, null)
             // #32 (batch 2): the clean streak is the user's own history,
             // not protection state — this automatic first-run wipe must
             // never zero it. The streak may ONLY be reset by the user's
@@ -113,12 +108,6 @@ class ShieldPreferences(private val context: Context) {
                 .putBoolean(KEY_SECTION_EXIT_ONLY_MODE, false)
             if (preservedSeasonal != null) {
                 wipe.putString(KEY_SEASONAL_THEME, preservedSeasonal)
-            }
-            if (hadQuiz) {
-                wipe.putBoolean(KEY_HAS_COMPLETED_QUIZ, preservedQuizDone)
-                    .putInt(KEY_QUIZ_SCORE_PERCENT, preservedQuizScore)
-                if (preservedQuizSevEn != null) wipe.putString(KEY_QUIZ_SEVERITY_EN, preservedQuizSevEn)
-                if (preservedQuizSevFa != null) wipe.putString(KEY_QUIZ_SEVERITY_FA, preservedQuizSevFa)
             }
             wipe.apply()
         } else {
@@ -347,19 +336,6 @@ class ShieldPreferences(private val context: Context) {
     private val _isSectionExitOnlyMode = MutableStateFlow(getIsSectionExitOnlyMode())
     val isSectionExitOnlyMode: StateFlow<Boolean> = _isSectionExitOnlyMode.asStateFlow()
 
-    // Scientific Addiction Quiz State
-    private val _hasCompletedQuiz = MutableStateFlow(hasCompletedOnboardingQuiz())
-    val hasCompletedQuiz: StateFlow<Boolean> = _hasCompletedQuiz.asStateFlow()
-
-    private val _quizScorePercent = MutableStateFlow(getAddictionQuizScore())
-    val quizScorePercent: StateFlow<Int> = _quizScorePercent.asStateFlow()
-
-    private val _quizSeverityEn = MutableStateFlow(getAddictionQuizSeverityEn())
-    val quizSeverityEn: StateFlow<String> = _quizSeverityEn.asStateFlow()
-
-    private val _quizSeverityFa = MutableStateFlow(getAddictionQuizSeverityFa())
-    val quizSeverityFa: StateFlow<String> = _quizSeverityFa.asStateFlow()
-
     fun getIsDarkTheme(): Boolean {
         return prefs.getBoolean(KEY_IS_DARK_THEME, true)
     }
@@ -449,10 +425,6 @@ class ShieldPreferences(private val context: Context) {
             put("seasonalTheme", getSeasonalTheme().name)
             put("githubRepoSlug", getGithubRepoSlug())
             put("isSectionExitOnlyMode", getIsSectionExitOnlyMode())
-            put("hasCompletedQuiz", hasCompletedOnboardingQuiz())
-            put("quizScorePercent", getAddictionQuizScore())
-            put("quizSeverityEn", getAddictionQuizSeverityEn())
-            put("quizSeverityFa", getAddictionQuizSeverityFa())
             // #62 (batch 5, backup format v2): the settings that grew
             // after v1 — data caps, the tamper guards, the uninstall
             // wait — join the export so a backup really is the WHOLE
@@ -510,10 +482,6 @@ class ShieldPreferences(private val context: Context) {
         )
         val repo = normalizeGithubSlug(json.optString("githubRepoSlug", getGithubRepoSlug()))
         val exitOnly = json.optBoolean("isSectionExitOnlyMode", getIsSectionExitOnlyMode())
-        val quizDone = json.optBoolean("hasCompletedQuiz", hasCompletedOnboardingQuiz())
-        val quizScore = json.optInt("quizScorePercent", getAddictionQuizScore())
-        val quizSevEn = json.optString("quizSeverityEn", getAddictionQuizSeverityEn())
-        val quizSevFa = json.optString("quizSeverityFa", getAddictionQuizSeverityFa())
 
         prefs.edit()
             .putBoolean(KEY_PROTECTION_ENABLED, prot)
@@ -537,10 +505,6 @@ class ShieldPreferences(private val context: Context) {
             .putString(KEY_SEASONAL_THEME, seasonalTheme.name)
             .putString(KEY_GITHUB_REPO_SLUG, repo)
             .putBoolean(KEY_SECTION_EXIT_ONLY_MODE, exitOnly)
-            .putBoolean(KEY_HAS_COMPLETED_QUIZ, quizDone)
-            .putInt(KEY_QUIZ_SCORE_PERCENT, quizScore)
-            .putString(KEY_QUIZ_SEVERITY_EN, quizSevEn)
-            .putString(KEY_QUIZ_SEVERITY_FA, quizSevFa)
             .apply()
 
         _isProtectionEnabled.value = prot
@@ -563,10 +527,6 @@ class ShieldPreferences(private val context: Context) {
         _seasonalThemeName.value = seasonalTheme.name
         _githubRepoSlug.value = repo
         _isSectionExitOnlyMode.value = exitOnly
-        _hasCompletedQuiz.value = quizDone
-        _quizScorePercent.value = quizScore
-        _quizSeverityEn.value = quizSevEn
-        _quizSeverityFa.value = quizSevFa
         _usageRefreshTrigger.value = now
 
         // #62 (batch 5): restore the v2 settings through their own
@@ -1066,42 +1026,6 @@ class ShieldPreferences(private val context: Context) {
             day++
         }
         return result
-    }
-
-    // Scientific Addiction Assessment Quiz Methods
-    fun hasCompletedOnboardingQuiz(): Boolean {
-        return prefs.getBoolean(KEY_HAS_COMPLETED_QUIZ, false)
-    }
-
-    fun getAddictionQuizScore(): Int {
-        return prefs.getInt(KEY_QUIZ_SCORE_PERCENT, -1)
-    }
-
-    fun getAddictionQuizSeverityEn(): String {
-        return prefs.getString(KEY_QUIZ_SEVERITY_EN, "Not Assessed") ?: "Not Assessed"
-    }
-
-    fun getAddictionQuizSeverityFa(): String {
-        return prefs.getString(KEY_QUIZ_SEVERITY_FA, "ارزیابی نشده") ?: "ارزیابی نشده"
-    }
-
-    fun saveAddictionQuizResult(
-        scorePercent: Int,
-        severityEn: String,
-        severityFa: String
-    ) {
-
-        val safeScore = scorePercent.coerceIn(0, 100)
-        prefs.edit()
-            .putBoolean(KEY_HAS_COMPLETED_QUIZ, true)
-            .putInt(KEY_QUIZ_SCORE_PERCENT, safeScore)
-            .putString(KEY_QUIZ_SEVERITY_EN, severityEn)
-            .putString(KEY_QUIZ_SEVERITY_FA, severityFa)
-            .apply()
-        _hasCompletedQuiz.value = true
-        _quizScorePercent.value = safeScore
-        _quizSeverityEn.value = severityEn
-        _quizSeverityFa.value = severityFa
     }
 
     // Temporary Emergency Call / SMS Whitelist Window During Block Page Countdown
@@ -1957,11 +1881,6 @@ class ShieldPreferences(private val context: Context) {
         val preservedSeasonalTheme = getSeasonalTheme()
         val preservedRepo = getGithubRepoSlug()
 
-        val preservedQuizDone = hasCompletedOnboardingQuiz()
-        val preservedQuizScore = getAddictionQuizScore()
-        val preservedQuizSevEn = getAddictionQuizSeverityEn()
-        val preservedQuizSevFa = getAddictionQuizSeverityFa()
-
         prefs.edit()
             .clear()
             .putBoolean(KEY_FRESH_SCRATCH_V4_INIT, true)
@@ -1990,10 +1909,6 @@ class ShieldPreferences(private val context: Context) {
 
             .putString(KEY_GITHUB_REPO_SLUG, preservedRepo)
             .putBoolean(KEY_SECTION_EXIT_ONLY_MODE, false)
-            .putBoolean(KEY_HAS_COMPLETED_QUIZ, preservedQuizDone)
-            .putInt(KEY_QUIZ_SCORE_PERCENT, preservedQuizScore)
-            .putString(KEY_QUIZ_SEVERITY_EN, preservedQuizSevEn)
-            .putString(KEY_QUIZ_SEVERITY_FA, preservedQuizSevFa)
             .apply()
 
         _isProtectionEnabled.value = false
@@ -2079,10 +1994,6 @@ class ShieldPreferences(private val context: Context) {
         private const val KEY_LAST_NOTIFIED_CLEAN_DAY = "key_last_notified_clean_day"
         private const val KEY_FIRST_INSTALL_EPOCH_DAY = "key_first_install_epoch_day"
         private const val KEY_EMERGENCY_COMM_WHITELIST_UNTIL = "key_emergency_comm_whitelist_until"
-        private const val KEY_HAS_COMPLETED_QUIZ = "key_has_completed_quiz"
-        private const val KEY_QUIZ_SCORE_PERCENT = "key_quiz_score_percent"
-        private const val KEY_QUIZ_SEVERITY_EN = "key_quiz_severity_en"
-        private const val KEY_QUIZ_SEVERITY_FA = "key_quiz_severity_fa"
         private const val KEY_ACTIVE_LOCK_END_TIME = "key_active_lock_end_time"
         private const val KEY_ACTIVE_LOCK_DURATION = "key_active_lock_duration"
         private const val KEY_ACTIVE_LOCK_TRIGGER = "key_active_lock_trigger"

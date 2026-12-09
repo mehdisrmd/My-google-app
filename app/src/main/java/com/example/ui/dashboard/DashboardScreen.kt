@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
@@ -214,7 +213,6 @@ fun DashboardScreen(
     onToggleBlackoutShield: (Boolean) -> Unit = {},
     onOpenTestSandbox: () -> Unit = {},
     onOpenPanicMode: () -> Unit = {},
-    onOpenAddictionQuiz: () -> Unit = {},
     onResetAppFromScratch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -243,9 +241,6 @@ fun DashboardScreen(
         mutableStateOf(DeviceOwnerManager.status(context))
     }
     val bestChainDays by effectivePrefs.longestStreakDays.collectAsStateWithLifecycle()
-    val quizScorePercent by effectivePrefs.quizScorePercent.collectAsStateWithLifecycle()
-    val quizSeverityEn by effectivePrefs.quizSeverityEn.collectAsStateWithLifecycle()
-    val quizSeverityFa by effectivePrefs.quizSeverityFa.collectAsStateWithLifecycle()
 
     var isAccessibilityEnabled by remember {
         mutableStateOf(ShieldPreferences.isAccessibilityServiceEnabled(context))
@@ -540,8 +535,10 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Compact Action Strip: Emergency Panic Mode (SOS) + Scientific Addiction Quiz
-        // Batch #3: both cards share one intrinsic height so they always align.
+        // 2. Compact Action Strip: Emergency Panic Mode (SOS).
+        // #73 (batch 6): the Scientific Addiction Quiz card that shared
+        // this strip was removed entirely — the Breathe card now takes
+        // the full width (the #3 pairing is reconciled by removal).
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -550,7 +547,7 @@ fun DashboardScreen(
         ) {
             Card(
                 modifier = Modifier
-                    .weight(1.15f)
+                    .weight(1f)
                     .fillMaxHeight()
                     .clickable { onOpenPanicMode() }
                     .testTag("dashboard_panic_mode_card"),
@@ -617,65 +614,6 @@ fun DashboardScreen(
                             text = tr("Breathe", "تنفس"),
                             fontWeight = FontWeight.Black,
                             fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-
-            // Scientific Addiction Quiz Quick Card (Item 16)
-            Card(
-                modifier = Modifier
-                    .weight(0.95f)
-                    .fillMaxHeight()
-                    .clickable { onOpenAddictionQuiz() }
-                    .testTag("dashboard_scientific_quiz_card"),
-                colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, IndigoAccent.copy(alpha = 0.65f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(IndigoAccent.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Psychology,
-                            contentDescription = "Scientific Quiz",
-                            tint = CyanTelemetry,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (quizScorePercent >= 0) {
-                                tr("Quiz: $quizScorePercent%", "آزمون: $quizScorePercent٪")
-                            } else {
-                                tr("Addiction Quiz", "آزمون وابستگی")
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ObsidianTextPrimary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (quizScorePercent >= 0) {
-                                tr(quizSeverityEn, quizSeverityFa)
-                            } else {
-                                tr("Take NoBeep Test", "تست علمی نوبیپ")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = CyanTelemetry,
-                            maxLines = 1
                         )
                     }
                 }
