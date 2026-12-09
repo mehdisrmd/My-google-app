@@ -997,8 +997,9 @@ class ShieldAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 4. Check Specific App Section Blocker (Instagram Reels & Telegram Search Box)
-        // Confirmed by User (Item 4): Show Full Block Page for both Telegram Search and Instagram Reels!
+        // 4. Check Specific App Section Blocker (Instagram Reels, YouTube Shorts, …)
+        // Confirmed by User (Item 4): Show Full Block Page for blocked sections!
+        // (#67, batch 6: the Telegram Search Box rule was removed.)
         val matchedSectionRule = TextContentScanner.findMatchingSectionRule(
             root = rootNode,
             currentPackage = activeRootPkg,

@@ -63,7 +63,6 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.StopCircle
@@ -774,16 +773,16 @@ fun DashboardScreen(
         // STRUCTURED MATERIAL DESIGN 3 DROPDOWN SECTIONS (Item 6: Shorter Home Screen)
         // =========================================================================
 
-        // DROPDOWN 1: In-App Section Guard (Instagram Reels & Telegram Search Box)
+        // DROPDOWN 1: In-App Section Guard (Instagram Reels)
         val activeSectionsCount = sectionRules.count { it.isEnabled }
         M3CollapsibleDropdownSection(
             title = tr(
-                "In-App Section Blocker (Reels & Search)",
-                "مسدودساز بخش‌های برنامه (ریلز و جستجوی تلگرام)"
+                "In-App Section Blocker (Reels)",
+                "مسدودساز بخش‌های برنامه (ریلز)"
             ),
             subtitle = tr(
-                "Shows Full Block Page on Instagram Reels & Telegram Search (Archived Chats safe)",
-                "نمایش صفحه قفل کامل در ریلز و جستجوی تلگرام (بدون مسدودسازی آرشیو)"
+                "Shows Full Block Page on Instagram Reels",
+                "نمایش صفحه قفل کامل در ریلز اینستاگرام"
             ),
             badgeText = tr("$activeSectionsCount Active", "$activeSectionsCount فعال"),
             icon = Icons.Default.VisibilityOff,
@@ -2293,8 +2292,10 @@ fun M3CollapsibleDropdownSection(
 }
 
 /**
- * In-App Section Blocker Card for Instagram Reels & Telegram Search Box (Items 3 & 4):
- * Shows Full Block Page for both Instagram Reels and Telegram Search, while ignoring Telegram Archived Chats.
+ * In-App Section Blocker Card for Instagram Reels (Items 3 & 4):
+ * Shows the Full Block Page for Instagram Reels.
+ * (#67, batch 6: the Telegram Search Box option that used to sit
+ * beside it was removed at Mehdi's explicit order.)
  */
 @Composable
 fun MiddleSectionBlockerCard(
@@ -2307,13 +2308,8 @@ fun MiddleSectionBlockerCard(
         it.targetPackage.contains("instagram", ignoreCase = true) ||
             it.sectionName.contains("reels", ignoreCase = true)
     }
-    val telegramSearchRule = sectionRules.find {
-        it.targetPackage.contains("telegram", ignoreCase = true) ||
-            it.sectionName.contains("telegram", ignoreCase = true)
-    }
 
     val isInstagramReelsEnabled = instagramReelsRule?.isEnabled ?: true
-    val isTelegramSearchEnabled = telegramSearchRule?.isEnabled ?: true
 
     Column(
         modifier = modifier
@@ -2354,8 +2350,8 @@ fun MiddleSectionBlockerCard(
                     Column {
                         Text(
                             text = tr(
-                                "1. Instagram Reels Blocker (Full Block Page)",
-                                "۱. مسدودساز بخش Reels اینستاگرام (صفحه قفل کامل)"
+                                "Instagram Reels Blocker (Full Block Page)",
+                                "مسدودساز بخش Reels اینستاگرام (صفحه قفل کامل)"
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -2399,83 +2395,6 @@ fun MiddleSectionBlockerCard(
             }
         }
 
-        // Option 2: Telegram Search Box (Archive Safe + Full Block Page)
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = ObsidianCard,
-            border = BorderStroke(
-                1.dp,
-                if (isTelegramSearchEnabled) CyanTelemetry.copy(alpha = 0.5f) else ObsidianBorder
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SearchOff,
-                        contentDescription = null,
-                        tint = if (isTelegramSearchEnabled) CyanTelemetry else ObsidianTextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = tr(
-                                "2. Telegram Search Box Blocker (Archive Safe)",
-                                "۲. مسدودساز باکس جستجوی تلگرام (ایمن برای آرشیو)"
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ObsidianTextPrimary
-                        )
-                        Text(
-                            text = tr(
-                                "Chats & Archived Chats work freely; tapping Search opens the Block Page.",
-                                "چت‌ها و بخش آرشیو کاملاً باز هستند؛ زدن روی جستجو صفحه قفل را باز می‌کند."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontSize = 11.sp,
-                            color = ObsidianTextSecondary
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = isTelegramSearchEnabled,
-                    onCheckedChange = {
-                        if (telegramSearchRule != null) {
-                            onToggleSectionRule(telegramSearchRule)
-                        } else {
-                            onAddSectionRule(
-                                SectionBlockRule(
-                                    targetPackage = "org.telegram.messenger",
-                                    sectionName = "Telegram Search Box",
-                                    triggerPattern = "search|جستجو|global search|جستجوی جهانی|search messages",
-                                    viewIdPattern = "search_src_text|chat_search|search_field",
-                                    isEnabled = true
-                                )
-                            )
-                        }
-                    },
-                    modifier = Modifier.testTag("middle_telegram_search_switch"),
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = CyanTelemetry
-                    )
-                )
-            }
-        }
     }
 }
 

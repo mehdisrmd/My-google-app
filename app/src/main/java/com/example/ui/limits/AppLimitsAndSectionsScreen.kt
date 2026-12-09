@@ -1242,8 +1242,8 @@ fun SectionRulesList(
                         )
                         Text(
                             text = tr(
-                                "When ON, entering Instagram Reels or Telegram Search Box immediately backs out of that section while letting you use the rest of Instagram or Telegram normally.",
-                                "وقتی روشن باشد، فقط هنگام ورود به ریلز اینستاگرام یا باکس جستجوی تلگرام از آن بخش خارج می‌شود و کل برنامه را مسدود نمی‌کند."
+                                "When ON, entering a blocked section (like Instagram Reels) immediately backs out of that section while letting you use the rest of the app normally.",
+                                "وقتی روشن باشد، هنگام ورود به یک بخش مسدود (مثل ریلز اینستاگرام) از آن بخش خارج می‌شود و کل برنامه را مسدود نمی‌کند."
                             ),
                             style = MaterialTheme.typography.bodySmall,
                             color = ObsidianTextSecondary
