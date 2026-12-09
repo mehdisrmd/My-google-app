@@ -502,6 +502,16 @@ class ShieldAccessibilityService : AccessibilityService() {
                     //     fast path; this covers a missed broadcast).
                     flushDeferredOverlay()
 
+                    // #72 (batch 6): the data-cap progress
+                    // notification refreshes on its own cadence here,
+                    // BEFORE the lockdown branch below can `continue`
+                    // past it and before the master-protection gate —
+                    // it used to be refreshed only inside
+                    // manageDataCapWarnings, which a running lockdown
+                    // starved indefinitely, leaving stale cap/usage
+                    // values in the shade.
+                    maybeRefreshDataCapProgressNotification(now)
+
                     // 2. Lockdown Enforcement: while a lock counts down,
                     //    #39 (batch 2) splits behavior on Strict Lock Mode:
                     //    STRICT ON — the whole phone stays pinned to the
@@ -1519,38 +1529,29 @@ class ShieldAccessibilityService : AccessibilityService() {
             lastDataUsageCheckMs = now
             val wifiCapMb = preferences.getDataLimitWifiMb()
             val mobileCapMb = preferences.getDataLimitMobileMb()
-            // #60 (batch 5): the progress notification rides the same
-            // throttled evaluation — it needs the usage read even when
-            // no cap is set (to know there is nothing to report).
-            val progressNotificationOn = preferences.isDataCapProgressNotificationEnabled()
-            if (wifiCapMb > 0 || mobileCapMb > 0 || progressNotificationOn) {
+            // #72 (batch 6): the progress notification is refreshed
+            // separately (maybeRefreshDataCapProgressNotification, on
+            // the ticker) — this evaluation only raises cap warnings.
+            if (wifiCapMb > 0 || mobileCapMb > 0) {
                 val usage = DataUsageMeter.todayUsageBytes(
                     this@ShieldAccessibilityService,
                     preferences
                 )
-                if (wifiCapMb > 0 || mobileCapMb > 0) {
-                    val exceeded = DataCapEnforcer.exceededTransports(
-                        wifiUsedBytes = usage.wifiBytes,
-                        wifiCapMb = wifiCapMb,
-                        mobileUsedBytes = usage.mobileBytes,
-                        mobileCapMb = mobileCapMb
-                    )
-                    val resolvedDays = mapOf(
-                        DataCapEnforcer.Transport.WIFI to preferences.getDataCapWifiResolvedDay(),
-                        DataCapEnforcer.Transport.MOBILE to preferences.getDataCapMobileResolvedDay()
-                    )
-                    val fresh = DataCapEnforcer.newWarnings(exceeded, active, resolvedDays, today)
-                    for (transport in fresh) {
-                        activateDataCapWarning(transport, today)
-                    }
-                    active = dataCapWarningTransports()
-                }
-                refreshDataCapProgressNotification(
-                    usage = usage,
+                val exceeded = DataCapEnforcer.exceededTransports(
+                    wifiUsedBytes = usage.wifiBytes,
                     wifiCapMb = wifiCapMb,
-                    mobileCapMb = mobileCapMb,
-                    enabled = progressNotificationOn
+                    mobileUsedBytes = usage.mobileBytes,
+                    mobileCapMb = mobileCapMb
                 )
+                val resolvedDays = mapOf(
+                    DataCapEnforcer.Transport.WIFI to preferences.getDataCapWifiResolvedDay(),
+                    DataCapEnforcer.Transport.MOBILE to preferences.getDataCapMobileResolvedDay()
+                )
+                val fresh = DataCapEnforcer.newWarnings(exceeded, active, resolvedDays, today)
+                for (transport in fresh) {
+                    activateDataCapWarning(transport, today)
+                }
+                active = dataCapWarningTransports()
             }
         }
 
@@ -1574,6 +1575,38 @@ class ShieldAccessibilityService : AccessibilityService() {
     // actually changes (usage moved), not on every evaluation tick.
     @Volatile
     private var lastDataCapNotificationText: String? = null
+
+    // #72 (batch 6): throttle for the standalone notification
+    // refresh below.
+    @Volatile
+    private var lastDataCapNotifRefreshMs: Long = 0L
+
+    /**
+     * #72 (batch 6): the progress notification's single refresh path.
+     * Reads the caps and the toggle straight from preferences and the
+     * usage from the same meter the in-app card uses, so the shade
+     * can only ever show the caps the user actually set and usage
+     * figures from the same source as the card. Called from the
+     * ticker on a ~15 s cadence, independent of the data-cap warning
+     * machinery (which a lockdown or the master toggle can starve).
+     */
+    private fun maybeRefreshDataCapProgressNotification(now: Long) {
+        if (now - lastDataCapNotifRefreshMs < 15_000L) return
+        lastDataCapNotifRefreshMs = now
+        val enabled = preferences.isDataCapProgressNotificationEnabled()
+        // Nothing posted and nothing to post: skip the usage read.
+        if (!enabled && lastDataCapNotificationText == null) return
+        val usage = DataUsageMeter.todayUsageBytes(
+            this@ShieldAccessibilityService,
+            preferences
+        )
+        refreshDataCapProgressNotification(
+            usage = usage,
+            wifiCapMb = preferences.getDataLimitWifiMb(),
+            mobileCapMb = preferences.getDataLimitMobileMb(),
+            enabled = enabled
+        )
+    }
 
     /**
      * #60 (batch 5): keeps the standing data-cap progress notification

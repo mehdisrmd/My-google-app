@@ -378,7 +378,8 @@ fun AppLimitsAndSectionsScreen(
                         // top of the Limits tab, above the per-app limits.
                         DataUsageLimitsCard(
                             preferences = preferences,
-                            nowMs = nowMs
+                            nowMs = nowMs,
+                            usageAccessGranted = hasUsageStatsPerm
                         )
                         Box(modifier = Modifier.weight(1f)) {
                     AppLimitsList(
@@ -543,7 +544,11 @@ fun AppLimitsAndSectionsScreen(
 @Composable
 private fun DataUsageLimitsCard(
     preferences: ShieldPreferences,
-    nowMs: Long
+    nowMs: Long,
+    // #70 (batch 6): until Usage Access is granted the cap sliders
+    // are locked — without that permission the usage figures behind
+    // the caps cannot be measured system-wide.
+    usageAccessGranted: Boolean = true
 ) {
     val context = LocalContext.current
     val wifiCapMb by preferences.dataLimitWifiMb.collectAsStateWithLifecycle()
@@ -580,12 +585,55 @@ private fun DataUsageLimitsCard(
                 color = ObsidianTextSecondary,
                 modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
             )
+            if (!usageAccessGranted) {
+                // #70 (batch 6): locked state — say why, and offer the
+                // grant action right here (the system Usage Access
+                // settings page).
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp)
+                        .testTag("data_limits_locked_notice"),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Lock,
+                        contentDescription = null,
+                        tint = AmberWarning,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = tr(
+                            "Locked — grant Usage Access to set daily data limits.",
+                            "قفل است — برای تنظیم سقف روزانه، دسترسی مصرف (Usage Access) را فعال کنید."
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AmberWarning,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Button(
+                        onClick = { ShieldPreferences.requestUsageStatsPermission(context) },
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("data_limits_grant_button")
+                    ) {
+                        Text(
+                            tr("Grant", "اعطا"),
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
             DataCapRow(
                 label = tr("Wi-Fi", "وای‌فای"),
                 usedBytes = usage.wifiBytes,
                 capMb = wifiCapMb,
                 onSelectCap = { preferences.setDataLimitWifiMb(it) },
-                testTagPrefix = "data_limit_wifi"
+                testTagPrefix = "data_limit_wifi",
+                slidersEnabled = usageAccessGranted
             )
             Spacer(modifier = Modifier.height(12.dp))
             DataCapRow(
@@ -593,15 +641,17 @@ private fun DataUsageLimitsCard(
                 usedBytes = usage.mobileBytes,
                 capMb = mobileCapMb,
                 onSelectCap = { preferences.setDataLimitMobileMb(it) },
-                testTagPrefix = "data_limit_mobile"
+                testTagPrefix = "data_limit_mobile",
+                slidersEnabled = usageAccessGranted
             )
 
             // #60 (batch 5): the standing progress notification for
-            // this section. Turning it on posts the notification right
-            // away (with the usage this card is already showing) and
-            // the accessibility service keeps it updated on its
-            // usage-evaluation cadence; turning it off cancels it
-            // immediately.
+            // this section. #72 (batch 6): the accessibility service
+            // is the SINGLE poster now — this switch only writes the
+            // preference (and cancels immediately when switched off).
+            // The card used to post directly with its own snapshot,
+            // which raced the service's copy and could leave stale
+            // cap/usage values sitting in the shade.
             Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -642,19 +692,7 @@ private fun DataUsageLimitsCard(
                     checked = progressNotificationEnabled,
                     onCheckedChange = { enabled ->
                         preferences.setDataCapProgressNotificationEnabled(enabled)
-                        if (enabled) {
-                            LockdownNotificationManager.showDataCapProgressNotification(
-                                context = context,
-                                lines = DataCapProgressText.lines(
-                                    wifiUsedBytes = usage.wifiBytes,
-                                    wifiCapMb = wifiCapMb,
-                                    mobileUsedBytes = usage.mobileBytes,
-                                    mobileCapMb = mobileCapMb,
-                                    isPersian = preferences.getIsPersianLanguage()
-                                ),
-                                isPersian = preferences.getIsPersianLanguage()
-                            )
-                        } else {
+                        if (!enabled) {
                             LockdownNotificationManager
                                 .cancelDataCapProgressNotification(context)
                         }
@@ -676,7 +714,9 @@ private fun DataCapRow(
     usedBytes: Long,
     capMb: Int,
     onSelectCap: (Int) -> Unit,
-    testTagPrefix: String
+    testTagPrefix: String,
+    // #70 (batch 6): false until Usage Access is granted.
+    slidersEnabled: Boolean = true
 ) {
     val capBytes = DataUsageBudget.mbToBytes(capMb)
     val usedText = if (capMb > 0) {
@@ -768,12 +808,22 @@ private fun DataCapRow(
     ) {
         Slider(
             value = sliderPosition,
+            // #72 (batch 6): the preference is written ONLY when the
+            // drag ends. Writing on every onValueChange published
+            // every stop the thumb passed over (200 MB, 20 GB, …) to
+            // the preference the enforcement AND the progress
+            // notification read — a mid-drag value could be latched
+            // and shown as "the cap" even though the user never
+            // settled on it.
             onValueChange = { newPosition ->
                 sliderPosition = newPosition
+            },
+            onValueChangeFinished = {
                 onSelectCap(
-                    DataUsageBudget.capForSliderIndex(newPosition.roundToInt())
+                    DataUsageBudget.capForSliderIndex(sliderPosition.roundToInt())
                 )
             },
+            enabled = slidersEnabled,
             valueRange = 0f..(DataUsageBudget.SLIDER_CAPS_MB.size - 1).toFloat(),
             steps = DataUsageBudget.SLIDER_CAPS_MB.size - 2,
             colors = SliderDefaults.colors(
@@ -787,7 +837,9 @@ private fun DataCapRow(
         )
         Spacer(modifier = Modifier.width(10.dp))
         Text(
-            text = dataCapLabel(capMb),
+            text = dataCapLabel(
+                DataUsageBudget.capForSliderIndex(sliderPosition.roundToInt())
+            ),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = if (capMb > 0) ObsidianTextPrimary else ObsidianTextSecondary,
