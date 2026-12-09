@@ -8,7 +8,12 @@ import java.util.Locale
 data class ResolvedAppInfo(
     val appName: String,
     val packageName: String,
-    val isInstalled: Boolean
+    val isInstalled: Boolean,
+    // #71 (batch 6): filled only by queryInstalledAppsDetailed (the
+    // app-limit picker's data source); the enforcement paths keep
+    // using the lighter query and these defaults.
+    val isSystemApp: Boolean = false,
+    val sizeBytes: Long = -1L
 )
 
 object AppPackageResolver {
@@ -158,6 +163,15 @@ object AppPackageResolver {
     @Volatile
     private var cachedInstalledAppsAtMs: Long = 0L
 
+    // #71 (batch 6): the detailed picker query (system flag + APK
+    // size per app) has its own cache on the same TTL — the extra
+    // stat per app is not something the enforcement paths need.
+    @Volatile
+    private var cachedDetailedApps: List<ResolvedAppInfo>? = null
+
+    @Volatile
+    private var cachedDetailedAppsAtMs: Long = 0L
+
     private val installedAppsLock = Any()
 
     private const val INSTALLED_APPS_CACHE_TTL_MS: Long = 60_000L
@@ -228,6 +242,65 @@ object AppPackageResolver {
                 .sortedBy { it.appName.lowercase(Locale.ROOT) }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    /**
+     * #71 (batch 6): every installed app WITH the details the
+     * app-limit picker shows and filters on — system vs user-installed
+     * and the APK size on disk. Heavier than [queryInstalledApps]
+     * (one label load + one file stat per app), so it is cached the
+     * same way and must be called off the main thread.
+     */
+    fun queryInstalledAppsDetailed(context: Context): List<ResolvedAppInfo> {
+        val cached = cachedDetailedApps
+        if (cached != null &&
+            System.currentTimeMillis() - cachedDetailedAppsAtMs < INSTALLED_APPS_CACHE_TTL_MS
+        ) {
+            return cached
+        }
+        synchronized(installedAppsLock) {
+            val rechecked = cachedDetailedApps
+            if (rechecked != null &&
+                System.currentTimeMillis() - cachedDetailedAppsAtMs < INSTALLED_APPS_CACHE_TTL_MS
+            ) {
+                return rechecked
+            }
+            val fresh = try {
+                val pm = context.packageManager
+                pm.getInstalledApplications(0).mapNotNull { appInfo ->
+                    val pkg = appInfo.packageName?.trim().orEmpty()
+                    if (pkg.isEmpty() || pkg == context.packageName) {
+                        return@mapNotNull null
+                    }
+                    val label = runCatching {
+                        appInfo.loadLabel(pm)?.toString()?.trim()
+                    }.getOrNull()?.takeIf { it.isNotEmpty() }
+                        ?: pkg.substringAfterLast('.')
+                    val isSystem =
+                        (appInfo.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 ||
+                            (appInfo.flags and
+                                android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0
+                    val sizeBytes = runCatching {
+                        java.io.File(appInfo.sourceDir).length()
+                    }.getOrDefault(-1L)
+                    ResolvedAppInfo(
+                        appName = label,
+                        packageName = pkg,
+                        isInstalled = true,
+                        isSystemApp = isSystem,
+                        sizeBytes = sizeBytes
+                    )
+                }.sortedBy { it.appName.lowercase(Locale.ROOT) }
+            } catch (_: Exception) {
+                null
+            }
+            if (fresh != null) {
+                cachedDetailedApps = fresh
+                cachedDetailedAppsAtMs = System.currentTimeMillis()
+                return fresh
+            }
+            return cachedDetailedApps ?: emptyList()
         }
     }
 

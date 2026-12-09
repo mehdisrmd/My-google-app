@@ -1,6 +1,7 @@
 package com.example.ui.limits
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,9 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -80,6 +78,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
@@ -1417,21 +1416,17 @@ fun AddAppLimitDialog(
     // composition. Load off the main thread; the dialog opens instantly and
     // shows a loading row until the lists land. The resolver caches the
     // result, so later opens are instant too.
+    // #71 (batch 6): the picker lists ALL installed apps with icons,
+    // sizes and system/user tags — the detailed resolver query.
     val installedAppsState by produceState<List<ResolvedAppInfo>?>(initialValue = null, context) {
         value = withContext(Dispatchers.Default) {
-            AppPackageResolver.queryInstalledApps(context)
-        }
-    }
-    val popularAppsState by produceState<List<ResolvedAppInfo>?>(initialValue = null, context) {
-        value = withContext(Dispatchers.Default) {
-            AppPackageResolver.getPopularPresetApps(context)
+            AppPackageResolver.queryInstalledAppsDetailed(context)
         }
     }
     val installedApps = installedAppsState ?: emptyList()
-    val popularApps = popularAppsState ?: emptyList()
     val appsLoading = installedAppsState == null
 
-    val defaultInitialApp = remember(installedApps, popularApps, initialLimit) {
+    val defaultInitialApp = remember(installedApps, initialLimit) {
         if (initialLimit != null) {
             Pair(initialLimit.appName, initialLimit.packageName)
         } else {
@@ -1461,19 +1456,26 @@ fun AddAppLimitDialog(
     }
     var showCustomInput by remember { mutableStateOf(false) }
 
-    val filteredInstalledApps = remember(installedApps, searchQuery) {
-        if (searchQuery.isBlank()) installedApps
+    // #71 (batch 6): picker filters — type (all / user / system) and
+    // sorting (name / size), on top of the name/package search.
+    var typeFilter by remember { mutableStateOf(AppPickerTypeFilter.ALL) }
+    var sortMode by remember { mutableStateOf(AppPickerSortMode.NAME) }
+
+    val filteredInstalledApps = remember(installedApps, searchQuery, typeFilter, sortMode) {
+        val searched = if (searchQuery.isBlank()) installedApps
         else installedApps.filter {
             it.appName.contains(searchQuery.trim(), ignoreCase = true) ||
                 it.packageName.contains(searchQuery.trim(), ignoreCase = true)
         }
-    }
-
-    val filteredPopularApps = remember(popularApps, searchQuery) {
-        if (searchQuery.isBlank()) popularApps
-        else popularApps.filter {
-            it.appName.contains(searchQuery.trim(), ignoreCase = true) ||
-                it.packageName.contains(searchQuery.trim(), ignoreCase = true)
+        val typed = when (typeFilter) {
+            AppPickerTypeFilter.ALL -> searched
+            AppPickerTypeFilter.USER -> searched.filter { !it.isSystemApp }
+            AppPickerTypeFilter.SYSTEM -> searched.filter { it.isSystemApp }
+        }
+        when (sortMode) {
+            AppPickerSortMode.NAME -> typed.sortedBy { it.appName.lowercase() }
+            AppPickerSortMode.SIZE_DESC -> typed.sortedByDescending { it.sizeBytes }
+            AppPickerSortMode.SIZE_ASC -> typed.sortedBy { it.sizeBytes }
         }
     }
 
@@ -1552,7 +1554,7 @@ fun AddAppLimitDialog(
                     OutlinedTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
-                        label = { Text(tr("Search installed or popular apps...", "جستجوی برنامه‌های نصب‌شده یا محبوب...")) },
+                        label = { Text(tr("Search installed apps...", "جستجوی برنامه‌های نصب‌شده...")) },
                         singleLine = true,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1588,107 +1590,109 @@ fun AddAppLimitDialog(
                         Spacer(modifier = Modifier.height(10.dp))
                     }
 
-                    if (filteredInstalledApps.isNotEmpty()) {
-                        Text(
-                            text = tr("Installed on This Device (${filteredInstalledApps.size}):", "نصب‌شده روی این دستگاه (${filteredInstalledApps.size}):"),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldShield
+                    // #71 (batch 6): type + sort filter chips.
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AppPickerChip(
+                            label = tr("All", "همه"),
+                            selected = typeFilter == AppPickerTypeFilter.ALL,
+                            testTag = "app_filter_all",
+                            onClick = { typeFilter = AppPickerTypeFilter.ALL }
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // Lazy grid with a bounded height (#10): only the
-                        // visible chips compose. The old FlowRow composed
-                        // all ~250 chips at once inside the scroll column.
-                        LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 108.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(168.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            items(filteredInstalledApps, key = { it.packageName }) { appInfo ->
-                                val isSelected = selectedPackage == appInfo.packageName && !showCustomInput
-                                Surface(
-                                    onClick = {
-                                        showCustomInput = false
-                                        selectedAppName = appInfo.appName
-                                        selectedPackage = appInfo.packageName
-                                    },
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (isSelected) CrimsonPrimary else ObsidianCard,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (isSelected) CrimsonPrimary else EmeraldShield.copy(alpha = 0.4f)
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("app_chip_${appInfo.packageName}")
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.CheckCircle,
-                                            contentDescription = null,
-                                            tint = if (isSelected) Color.White else EmeraldShield,
-                                            modifier = Modifier.size(12.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = appInfo.appName,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isSelected) Color.White else ObsidianTextPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
+                        AppPickerChip(
+                            label = tr("User apps", "برنامه‌های کاربر"),
+                            selected = typeFilter == AppPickerTypeFilter.USER,
+                            testTag = "app_filter_user",
+                            onClick = { typeFilter = AppPickerTypeFilter.USER }
+                        )
+                        AppPickerChip(
+                            label = tr("System apps", "برنامه‌های سیستمی"),
+                            selected = typeFilter == AppPickerTypeFilter.SYSTEM,
+                            testTag = "app_filter_system",
+                            onClick = { typeFilter = AppPickerTypeFilter.SYSTEM }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AppPickerChip(
+                            label = tr("Name", "نام"),
+                            selected = sortMode == AppPickerSortMode.NAME,
+                            testTag = "app_sort_name",
+                            onClick = { sortMode = AppPickerSortMode.NAME }
+                        )
+                        AppPickerChip(
+                            label = tr("Largest first", "بزرگ‌ترین اول"),
+                            selected = sortMode == AppPickerSortMode.SIZE_DESC,
+                            testTag = "app_sort_size_desc",
+                            onClick = { sortMode = AppPickerSortMode.SIZE_DESC }
+                        )
+                        AppPickerChip(
+                            label = tr("Smallest first", "کوچک‌ترین اول"),
+                            selected = sortMode == AppPickerSortMode.SIZE_ASC,
+                            testTag = "app_sort_size_asc",
+                            onClick = { sortMode = AppPickerSortMode.SIZE_ASC }
+                        )
                     }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     Text(
-                        text = tr("Popular Social & Media Presets:", "برنامه‌های محبوب:"),
+                        text = tr("Installed on This Device (${filteredInstalledApps.size}):", "نصب‌شده روی این دستگاه (${filteredInstalledApps.size}):"),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = ObsidianTextSecondary
+                        color = EmeraldShield
                     )
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    if (!appsLoading && filteredInstalledApps.isEmpty()) {
+                        Text(
+                            text = tr(
+                                "No apps match the current search and filters.",
+                                "هیچ برنامه‌ای با جستجو و فیلتر فعلی همخوان نیست."
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = ObsidianTextSecondary,
+                            modifier = Modifier.testTag("app_list_empty")
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+
+                    // #71 (batch 6): a real list of every installed app
+                    // — icon, name, package, size, system/user tag —
+                    // replacing the name-only chip grid and the popular
+                    // presets row. Bounded height inside the scrolling
+                    // dialog column (the #10 pattern): only visible
+                    // rows compose, so ~245 apps stay smooth.
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp)
+                            .testTag("installed_apps_list"),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        filteredPopularApps.forEach { appInfo ->
-                            val isSelected = selectedPackage == appInfo.packageName &&
-                                selectedAppName == appInfo.appName &&
-                                !showCustomInput
-                            Surface(
+                        items(filteredInstalledApps, key = { it.packageName }) { appInfo ->
+                            InstalledAppLimitRow(
+                                appInfo = appInfo,
+                                isSelected = selectedPackage == appInfo.packageName && !showCustomInput,
                                 onClick = {
                                     showCustomInput = false
                                     selectedAppName = appInfo.appName
                                     selectedPackage = appInfo.packageName
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) CrimsonPrimary else ObsidianCard,
-                                border = if (isSelected) null else BorderStroke(1.dp, ObsidianBorder),
-                                modifier = Modifier.testTag("app_chip_${appInfo.packageName}")
-                            ) {
-                                Text(
-                                    text = appInfo.appName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) Color.White else ObsidianTextSecondary,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                                )
-                            }
+                                }
+                            )
                         }
+                    }
 
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Manual entry stays for anything the list cannot
+                    // resolve (unchanged flow).
+                    Row(modifier = Modifier.fillMaxWidth()) {
                         Surface(
                             onClick = {
                                 val nextState = !showCustomInput
@@ -1889,8 +1893,8 @@ fun AddSectionRuleDialog(
             ) {
                 Text(
                     text = tr(
-                        "Stop specific tabs or sections inside apps (e.g. Reels in Instagram or Search Box in Telegram):",
-                        "توقف بخش‌های خاص داخل برنامه‌ها (مثل ریلز اینستاگرام یا باکس جستجوی تلگرام):"
+                        "Stop specific tabs or sections inside apps (e.g. Reels in Instagram):",
+                        "توقف بخش‌های خاص داخل برنامه‌ها (مثل ریلز اینستاگرام):"
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = ObsidianTextSecondary
@@ -1966,4 +1970,166 @@ fun AddSectionRuleDialog(
             }
         }
     )
+}
+
+// #71 (batch 6): picker filter/sort state for AddAppLimitDialog.
+private enum class AppPickerTypeFilter { ALL, USER, SYSTEM }
+private enum class AppPickerSortMode { NAME, SIZE_DESC, SIZE_ASC }
+
+/** #71 (batch 6): one small selectable chip (picker filters/sorts). */
+@Composable
+private fun AppPickerChip(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = if (selected) CrimsonPrimary else ObsidianCard,
+        border = BorderStroke(
+            1.dp,
+            if (selected) CrimsonPrimary else ObsidianBorder
+        ),
+        modifier = Modifier.testTag(testTag)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) Color.White else ObsidianTextSecondary,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+        )
+    }
+}
+
+/**
+ * #71 (batch 6): one row of the installed-apps picker — the app's
+ * real icon (loaded off the main thread per visible row), name,
+ * package, APK size and a System/User tag. The letter tile is the
+ * fallback while the icon loads or when it cannot be read.
+ */
+@Composable
+private fun InstalledAppLimitRow(
+    appInfo: ResolvedAppInfo,
+    isSelected: Boolean,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val iconDrawable by produceState<android.graphics.drawable.Drawable?>(
+        initialValue = null,
+        appInfo.packageName
+    ) {
+        value = withContext(Dispatchers.Default) {
+            runCatching {
+                context.packageManager.getApplicationIcon(appInfo.packageName)
+            }.getOrNull()
+        }
+    }
+    val iconBitmap = remember(iconDrawable) {
+        iconDrawable?.let { drawable ->
+            runCatching {
+                val width = drawable.intrinsicWidth.coerceAtLeast(1)
+                val height = drawable.intrinsicHeight.coerceAtLeast(1)
+                val bitmap = android.graphics.Bitmap.createBitmap(
+                    width,
+                    height,
+                    android.graphics.Bitmap.Config.ARGB_8888
+                )
+                val canvas = android.graphics.Canvas(bitmap)
+                drawable.setBounds(0, 0, width, height)
+                drawable.draw(canvas)
+                bitmap.asImageBitmap()
+            }.getOrNull()
+        }
+    }
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(10.dp),
+        color = if (isSelected) CrimsonPrimary.copy(alpha = 0.16f) else ObsidianCard,
+        border = BorderStroke(
+            1.dp,
+            if (isSelected) CrimsonPrimary else ObsidianBorder
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("app_row_${appInfo.packageName}")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (iconBitmap != null) {
+                Image(
+                    bitmap = iconBitmap,
+                    contentDescription = null,
+                    modifier = Modifier.size(36.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(ObsidianSurface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = appInfo.appName.firstOrNull()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = ObsidianTextSecondary
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = appInfo.appName,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = ObsidianTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = appInfo.packageName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianTextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = if (appInfo.sizeBytes >= 0L) {
+                        DataUsageBudget.formatBytes(appInfo.sizeBytes)
+                    } else {
+                        "—"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ObsidianTextPrimary
+                )
+                Text(
+                    text = if (appInfo.isSystemApp) {
+                        tr("System", "سیستمی")
+                    } else {
+                        tr("User", "کاربر")
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (appInfo.isSystemApp) ObsidianTextSecondary else EmeraldShield
+                )
+            }
+            if (isSelected) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = null,
+                    tint = CrimsonPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
 }
