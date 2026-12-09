@@ -112,7 +112,6 @@ import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianTextPrimary
 import com.example.ui.theme.ObsidianTextSecondary
 import com.example.util.AppPackageResolver
-import com.example.util.DataCapProgressText
 import com.example.util.ResolvedAppInfo
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
