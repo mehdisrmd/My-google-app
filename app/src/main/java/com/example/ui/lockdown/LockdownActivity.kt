@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ShieldApplication
+import com.example.service.LockScope
 import com.example.service.OverlayDisplayGate
 import com.example.ui.theme.MyApplicationTheme
 import com.example.ui.theme.SeasonalTheme
@@ -32,6 +33,12 @@ class LockdownActivity : ComponentActivity() {
     private var lockTriggerState by mutableStateOf("Protected Content")
     private var lockSourceAppState by mutableStateOf("System")
     private var lockGraceAvailableState by mutableStateOf(false)
+    // #64 (batch 6): a SINGLE_APP lock (a per-app time limit) must not
+    // trap the user on this screen — leaving to other apps is the
+    // whole point of the scope. The pull-back machinery below stands
+    // down for it; the accessibility service re-shows this screen only
+    // if the blocked app itself comes back to the foreground.
+    private var lockScopeState by mutableStateOf(LockScope.FOLLOW_TOGGLE)
 
     // #18 yield check (armed in onResume): polls once a second while
     // this screen is resumed and finishes it if the phone locks, so the
@@ -95,6 +102,8 @@ class LockdownActivity : ComponentActivity() {
                     sourceApp = lockSourceAppState,
                     graceAvailable = lockGraceAvailableState,
                     strictModeEnabled = strictModeEnabled,
+                    singleAppScope = lockScopeState == LockScope.SINGLE_APP,
+                    onLeaveToOtherApps = { finish() },
                     onGraceFreeRequested = {
                         // Opens the 10-second free window and ends this lock;
                         // the accessibility service re-blocks without the
@@ -155,6 +164,7 @@ class LockdownActivity : ComponentActivity() {
             ?.takeIf { it.isNotBlank() }
             ?: prefs.getActiveLockApp()
         lockGraceAvailableState = prefs.getActiveLockGraceAvailable()
+        lockScopeState = prefs.getActiveLockScope()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -192,6 +202,9 @@ class LockdownActivity : ComponentActivity() {
         yieldCheckHandler.removeCallbacks(yieldCheckRunnable)
         super.onPause()
         val prefs = ShieldApplication.instance.preferences
+        // #64 (batch 6): no pull-back for a SINGLE_APP lock — the user
+        // is allowed to be somewhere else; that is its definition.
+        if (prefs.getActiveLockScope() == LockScope.SINGLE_APP) return
         // If user did not tap Phone Call / SMS and tries to leave while timer is counting down, pull back!
         // (The comm window — not the package allowlist — marks a deliberate
         // trip to the dialer/messages; dialer/SMS packages themselves are
@@ -214,6 +227,14 @@ class LockdownActivity : ComponentActivity() {
         super.onUserLeaveHint()
 
         val prefs = ShieldApplication.instance.preferences
+        // #64 (batch 6): for a SINGLE_APP lock, leaving is legitimate —
+        // close this page and let the user use the rest of the phone.
+        // The lock itself stays stored; the service re-shows the page
+        // only when the blocked app returns to the foreground.
+        if (prefs.getActiveLockScope() == LockScope.SINGLE_APP) {
+            if (prefs.isCurrentlyLocked()) finish()
+            return
+        }
         if (prefs.isCurrentlyLocked() && !prefs.hasActiveEmergencyCommWindow()) {
             val relaunch = Intent(this, LockdownActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or

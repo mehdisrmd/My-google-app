@@ -512,12 +512,18 @@ class ShieldAccessibilityService : AccessibilityService() {
                     //    again; every other app stays usable.
                     if (preferences.isCurrentlyLocked()) {
                         val strictMode = preferences.getStrictModeEnabled()
+                        // #64/#65 (batch 6): the lock's own scope is
+                        // consulted alongside the Strict toggle — a
+                        // per-app limit never pins the phone, an
+                        // adult/keyword lock always does.
+                        val lockScope = preferences.getActiveLockScope()
                         val shouldEnforce = when {
-                            LockdownPinningPolicy.shouldPinWholePhone(strictMode) ->
+                            LockdownPinningPolicy.shouldPinWholePhone(strictMode, lockScope) ->
                                 activePkg.isNotBlank() &&
                                     !preferences.isPackageAllowedDuringLockdown(activePkg)
                             LockdownPinningPolicy.shouldReblockForegroundApp(
                                 strictModeEnabled = strictMode,
+                                scope = lockScope,
                                 activeLockPackage = preferences.getActiveLockPackage(),
                                 foregroundPackage = activePkg
                             ) -> true
@@ -696,6 +702,9 @@ class ShieldAccessibilityService : AccessibilityService() {
                                     activePkg.ifBlank { lastForegroundPackage }
                                 ),
                                 graceAvailable = false,
+                                // #65 (batch 6): the post-grace re-block
+                                // is the same keyword trigger — full-device.
+                                lockScope = LockScope.FULL_DEVICE,
                                 lockPackage = activePkg.ifBlank { lastForegroundPackage }
                                     .takeIf { it.isNotBlank() },
                                 // #47 Scope B: a grace re-block is a new
@@ -826,9 +835,12 @@ class ShieldAccessibilityService : AccessibilityService() {
         //    because the overlay instantly returned on unrelated events).
         if (preferences.isCurrentlyLocked()) {
             val strictMode = preferences.getStrictModeEnabled()
-            val shouldEnforce = LockdownPinningPolicy.shouldPinWholePhone(strictMode) ||
+            // #64/#65 (batch 6): same scope-aware split as the ticker.
+            val lockScope = preferences.getActiveLockScope()
+            val shouldEnforce = LockdownPinningPolicy.shouldPinWholePhone(strictMode, lockScope) ||
                 LockdownPinningPolicy.shouldReblockForegroundApp(
                     strictModeEnabled = strictMode,
+                    scope = lockScope,
                     activeLockPackage = preferences.getActiveLockPackage(),
                     foregroundPackage = pkgName
                 )
@@ -1067,6 +1079,10 @@ class ShieldAccessibilityService : AccessibilityService() {
                     blockReason = "Adult site",
                     blockedUrl = blockedHost,
                     lockPackage = activeRootPkg,
+                    // #65 (batch 6): adult content is a severe
+                    // trigger — the full-device lockdown applies
+                    // until the timer ends.
+                    lockScope = LockScope.FULL_DEVICE,
                     incidentAlreadyRecorded = true,
                     // #47 Scope B: the blocklist adult path is the
                     // ADULT section by construction.
@@ -1101,7 +1117,11 @@ class ShieldAccessibilityService : AccessibilityService() {
                         lockPackage = activeRootPkg,
                         warningSection = BlockEscalationPolicy.sectionForKeywordCategory(
                             matchedMatch.category
-                        )
+                        ),
+                        // #65 (batch 6): a blocked keyword seen on
+                        // screen is a severe trigger — the full-device
+                        // lockdown applies until the timer ends.
+                        lockScope = LockScope.FULL_DEVICE
                     )
                 }
             }
@@ -1167,7 +1187,14 @@ class ShieldAccessibilityService : AccessibilityService() {
                         nowMs = now,
                         zoneOffsetMs = TimeZone.getDefault().getOffset(now).toLong()
                     ),
-                    lockPackage = matchedLimit.packageName
+                    // #64 (batch 6): a per-app time limit blocks ONLY
+                    // this app — never the whole phone, whatever the
+                    // Strict Lock Mode toggle says. #66: no 10-second
+                    // grace in this flow (graceAvailable stays false,
+                    // as it has always been on this path).
+                    graceAvailable = false,
+                    lockPackage = matchedLimit.packageName,
+                    lockScope = LockScope.SINGLE_APP
                 )
             }
         }
@@ -1213,7 +1240,13 @@ class ShieldAccessibilityService : AccessibilityService() {
         blockedUrl: String? = null,
         lockPackage: String? = null,
         incidentAlreadyRecorded: Boolean = false,
-        warningSection: BlockEscalationPolicy.Section? = null
+        warningSection: BlockEscalationPolicy.Section? = null,
+        // #64/#65 (batch 6): how far this lock reaches. Only the
+        // trigger paths Mehdi ruled on pass a scope: per-app time
+        // limits are SINGLE_APP (#64), adult content and blocked
+        // keywords are FULL_DEVICE (#65). Everything else keeps the
+        // default — the Strict Lock Mode toggle decides, as before.
+        lockScope: LockScope = LockScope.FOLLOW_TOGGLE
     ) {
         val durationMinutes = customDurationMinutes ?: preferences.getLockDurationMinutes()
         // Check-then-start must be one atomic step: the 1-second ticker (IO
@@ -1245,7 +1278,8 @@ class ShieldAccessibilityService : AccessibilityService() {
                 sourceApp = sourceApp,
                 graceAvailable = graceAvailable,
                 lockPackage = lockPackage,
-                warningSection = warningSectionName
+                warningSection = warningSectionName,
+                lockScope = lockScope
             )
         }
 

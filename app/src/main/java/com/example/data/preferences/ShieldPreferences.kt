@@ -19,6 +19,7 @@ import com.example.data.blocklist.BlocklistSources
 import com.example.service.InstallGuardLogic
 import com.example.service.KeywordGraceEpisode
 import com.example.service.KeywordGraceLogic
+import com.example.service.LockScope
 import com.example.service.ShieldAccessibilityService
 import com.example.ui.theme.SeasonalTheme
 import com.example.util.BlockEscalationPolicy
@@ -1413,7 +1414,12 @@ class ShieldPreferences(private val context: Context) {
         sourceApp: String,
         graceAvailable: Boolean = false,
         lockPackage: String? = null,
-        warningSection: String = ""
+        warningSection: String = "",
+        // #64/#65 (batch 6): how far this lock reaches, decided by the
+        // trigger — see LockScope. Defaults to the pre-batch-6 behavior
+        // (the Strict Lock Mode toggle decides).
+        lockScope: LockScope =
+            LockScope.FOLLOW_TOGGLE
     ): Long {
         val now = System.currentTimeMillis()
         val existingEnd = getActiveLockEndTime()
@@ -1429,10 +1435,25 @@ class ShieldPreferences(private val context: Context) {
             .putString(KEY_ACTIVE_LOCK_PACKAGE, lockPackage ?: "")
             .putBoolean(KEY_ACTIVE_LOCK_GRACE_AVAILABLE, graceAvailable)
             .putString(KEY_ACTIVE_LOCK_WARNING_SECTION, warningSection)
+            .putString(KEY_ACTIVE_LOCK_SCOPE, lockScope.name)
             .putLong(KEY_LAST_INCIDENT_TIME, now)
             .apply()
         _activeLockEndTime.value = endTime
         return endTime
+    }
+
+    /**
+     * #64/#65 (batch 6): the reach of the currently stored lock, as
+     * recorded by [startLockdown]. Locks written before batch 6 (and
+     * any unreadable value) read as FOLLOW_TOGGLE — the Strict Lock
+     * Mode toggle decides, exactly as those locks behaved when they
+     * started.
+     */
+    fun getActiveLockScope(): LockScope {
+        val stored = prefs.getString(KEY_ACTIVE_LOCK_SCOPE, null)
+        return LockScope.values()
+            .firstOrNull { it.name == stored }
+            ?: LockScope.FOLLOW_TOGGLE
     }
 
     /**
@@ -1467,6 +1488,7 @@ class ShieldPreferences(private val context: Context) {
             .remove(KEY_ACTIVE_LOCK_APP)
             .remove(KEY_ACTIVE_LOCK_PACKAGE)
             .remove(KEY_ACTIVE_LOCK_WARNING_SECTION)
+            .remove(KEY_ACTIVE_LOCK_SCOPE)
             .apply()
         _activeLockEndTime.value = 0L
         // #30 (batch 2): a lock just ended — the next entry into the app
@@ -2067,6 +2089,7 @@ class ShieldPreferences(private val context: Context) {
         private const val KEY_ACTIVE_LOCK_APP = "key_active_lock_app"
         private const val KEY_ACTIVE_LOCK_PACKAGE = "key_active_lock_package"
         private const val KEY_ACTIVE_LOCK_WARNING_SECTION = "key_active_lock_warning_section"
+        private const val KEY_ACTIVE_LOCK_SCOPE = "key_active_lock_scope"
         private const val KEY_LAST_INCIDENT_TIME = "key_last_incident_time"
         private const val KEY_STREAK_START_TIME = "key_streak_start_time"
         private const val KEY_LONGEST_STREAK = "key_longest_streak"
