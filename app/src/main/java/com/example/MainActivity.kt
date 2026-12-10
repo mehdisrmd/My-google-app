@@ -814,7 +814,7 @@ fun MainContent(
                             coroutineScope.launch { repository.deleteIncidents(toDelete) }
                         },
                         onClearHistory = {
-                            coroutineScope.launch { repository.clearAllIncidents() }
+                            coroutineScope.launch { repository.clearHistory() }
                         },
                         modifier = Modifier.padding(innerPadding)
                     )
