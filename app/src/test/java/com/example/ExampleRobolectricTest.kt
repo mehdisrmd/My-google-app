@@ -125,13 +125,14 @@ class ExampleRobolectricTest {
         assertNotNull(reelsMatch)
         assertTrue(reelsMatch!!.matchedKeyword.contains("Instagram Reels"))
 
+        // #67 (batch 6): the Telegram Search Box section rule was REMOVED, so
+        // Telegram global search must no longer match any section blocker.
         val telegramPersianSearchMatch = TextContentScanner.findFirstSectionMatch(
             "جستجوی جهانی در تلگرام",
             "org.telegram.messenger",
             rules
         )
-        assertNotNull(telegramPersianSearchMatch)
-        assertTrue(telegramPersianSearchMatch!!.matchedKeyword.contains("Telegram Search"))
+        assertNull("Telegram Search blocker was removed in #67 and must not trigger", telegramPersianSearchMatch)
 
         // Item 3: Opening Telegram Archived Chats must NEVER trigger the Telegram Search Blocker!
         val telegramArchiveMatchEn = TextContentScanner.findFirstSectionMatch(
