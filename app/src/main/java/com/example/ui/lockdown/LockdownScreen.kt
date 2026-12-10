@@ -109,14 +109,23 @@ fun LockdownScreen(
     // shown only while Strict Lock Mode is on; with Strict off they do
     // not exist here at all.
     strictModeEnabled: Boolean = false,
+    // #64 (batch 6): a SINGLE_APP lock (per-app time limit) blocks only
+    // the one app — the user may leave this page and use everything
+    // else, so Back works and the wording says exactly that.
+    singleAppScope: Boolean = false,
+    onLeaveToOtherApps: () -> Unit = {},
     onGraceFreeRequested: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
 
-    // Disable back button while locked
+    // Disable back button while locked — except for a SINGLE_APP lock,
+    // where leaving to other apps is the intended behavior (#64).
     BackHandler(enabled = true) {
-        // Intentionally no-op to prevent bypass during lockdown
+        if (singleAppScope) {
+            onLeaveToOtherApps()
+        }
+        // Otherwise intentionally no-op to prevent bypass during lockdown
     }
 
     var remainingMillis by remember(endTimeEpoch) {
@@ -600,7 +609,11 @@ fun LockdownScreen(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = tr("Strict Lock Activated", "قفل سخت‌گیرانه فعال شد"),
+                                text = if (singleAppScope) {
+                                    tr("App Limit Lock", "قفل محدودیت برنامه")
+                                } else {
+                                    tr("Strict Lock Activated", "قفل سخت‌گیرانه فعال شد")
+                                },
                                 style = MaterialTheme.typography.titleSmall,
                                 color = ObsidianTextPrimary,
                                 fontWeight = FontWeight.SemiBold
@@ -743,10 +756,17 @@ fun LockdownScreen(
                     }
                 } else {
                     Text(
-                        text = tr(
-                            "Leaving to any other app is blocked while the timer is counting down.",
-                            "خروج به هر برنامه دیگری در حین شمارش تایمر مسدود است."
-                        ),
+                        text = if (singleAppScope) {
+                            tr(
+                                "Only this app is blocked while the timer counts down — you can leave and use your other apps.",
+                                "فقط همین برنامه تا پایان تایمر مسدود است — می‌توانید خارج شوید و از بقیه برنامه‌ها استفاده کنید."
+                            )
+                        } else {
+                            tr(
+                                "Leaving to any other app is blocked while the timer is counting down.",
+                                "خروج به هر برنامه دیگری در حین شمارش تایمر مسدود است."
+                            )
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = ObsidianTextSecondary,
                         textAlign = TextAlign.Center

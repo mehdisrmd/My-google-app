@@ -60,16 +60,13 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HourglassTop
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
@@ -135,7 +132,6 @@ import com.example.notification.LockdownNotificationManager
 import com.example.ui.components.MotivationalQuoteBannerCard
 import com.example.ui.components.SecureTypeField
 import com.example.ui.components.WeeklyActivityCard
-import com.example.ui.focus.SmartFocusDashboardCard
 import com.example.ui.i18n.AppStrings.tr
 import com.example.ui.security.PinAndPrivacyDashboardSection
 import com.example.ui.security.RestrictedSettingsGuideDialog
@@ -215,7 +211,6 @@ fun DashboardScreen(
     onToggleBlackoutShield: (Boolean) -> Unit = {},
     onOpenTestSandbox: () -> Unit = {},
     onOpenPanicMode: () -> Unit = {},
-    onOpenAddictionQuiz: () -> Unit = {},
     onResetAppFromScratch: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -244,9 +239,6 @@ fun DashboardScreen(
         mutableStateOf(DeviceOwnerManager.status(context))
     }
     val bestChainDays by effectivePrefs.longestStreakDays.collectAsStateWithLifecycle()
-    val quizScorePercent by effectivePrefs.quizScorePercent.collectAsStateWithLifecycle()
-    val quizSeverityEn by effectivePrefs.quizSeverityEn.collectAsStateWithLifecycle()
-    val quizSeverityFa by effectivePrefs.quizSeverityFa.collectAsStateWithLifecycle()
 
     var isAccessibilityEnabled by remember {
         mutableStateOf(ShieldPreferences.isAccessibilityServiceEnabled(context))
@@ -284,9 +276,7 @@ fun DashboardScreen(
     var showHomeResetStreakYoutubeDialog by remember { mutableStateOf(false) }
 
     // Structured Material Design 3 Collapsible Dropdown States (keeps Home Screen short & clean!)
-    var expandSectionGuardDropdown by remember { mutableStateOf(false) }
     var expandUninstallAndLockDropdown by remember { mutableStateOf(false) }
-    var expandSmartFocusDropdown by remember { mutableStateOf(false) }
     var expandSecurityAndPermissionsDropdown by remember {
         mutableStateOf(!isAccessibilityEnabled)
     }
@@ -541,8 +531,10 @@ fun DashboardScreen(
             }
         }
 
-        // 2. Compact Action Strip: Emergency Panic Mode (SOS) + Scientific Addiction Quiz
-        // Batch #3: both cards share one intrinsic height so they always align.
+        // 2. Compact Action Strip: Emergency Panic Mode (SOS).
+        // #73 (batch 6): the Scientific Addiction Quiz card that shared
+        // this strip was removed entirely — the Breathe card now takes
+        // the full width (the #3 pairing is reconciled by removal).
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -551,7 +543,7 @@ fun DashboardScreen(
         ) {
             Card(
                 modifier = Modifier
-                    .weight(1.15f)
+                    .weight(1f)
                     .fillMaxHeight()
                     .clickable { onOpenPanicMode() }
                     .testTag("dashboard_panic_mode_card"),
@@ -618,65 +610,6 @@ fun DashboardScreen(
                             text = tr("Breathe", "تنفس"),
                             fontWeight = FontWeight.Black,
                             fontSize = 11.sp
-                        )
-                    }
-                }
-            }
-
-            // Scientific Addiction Quiz Quick Card (Item 16)
-            Card(
-                modifier = Modifier
-                    .weight(0.95f)
-                    .fillMaxHeight()
-                    .clickable { onOpenAddictionQuiz() }
-                    .testTag("dashboard_scientific_quiz_card"),
-                colors = CardDefaults.cardColors(containerColor = ObsidianSurface),
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.5.dp, IndigoAccent.copy(alpha = 0.65f))
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(IndigoAccent.copy(alpha = 0.22f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Psychology,
-                            contentDescription = "Scientific Quiz",
-                            tint = CyanTelemetry,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (quizScorePercent >= 0) {
-                                tr("Quiz: $quizScorePercent%", "آزمون: $quizScorePercent٪")
-                            } else {
-                                tr("Addiction Quiz", "آزمون وابستگی")
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ObsidianTextPrimary,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = if (quizScorePercent >= 0) {
-                                tr(quizSeverityEn, quizSeverityFa)
-                            } else {
-                                tr("Take NoBeep Test", "تست علمی نوبیپ")
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
-                            color = CyanTelemetry,
-                            maxLines = 1
                         )
                     }
                 }
@@ -774,30 +707,8 @@ fun DashboardScreen(
         // STRUCTURED MATERIAL DESIGN 3 DROPDOWN SECTIONS (Item 6: Shorter Home Screen)
         // =========================================================================
 
-        // DROPDOWN 1: In-App Section Guard (Instagram Reels & Telegram Search Box)
-        val activeSectionsCount = sectionRules.count { it.isEnabled }
-        M3CollapsibleDropdownSection(
-            title = tr(
-                "In-App Section Blocker (Reels & Search)",
-                "مسدودساز بخش‌های برنامه (ریلز و جستجوی تلگرام)"
-            ),
-            subtitle = tr(
-                "Shows Full Block Page on Instagram Reels & Telegram Search (Archived Chats safe)",
-                "نمایش صفحه قفل کامل در ریلز و جستجوی تلگرام (بدون مسدودسازی آرشیو)"
-            ),
-            badgeText = tr("$activeSectionsCount Active", "$activeSectionsCount فعال"),
-            icon = Icons.Default.VisibilityOff,
-            accentColor = CrimsonPrimary,
-            expanded = expandSectionGuardDropdown,
-            onToggleExpand = { expandSectionGuardDropdown = !expandSectionGuardDropdown },
-            testTag = "dropdown_section_blocker"
-        ) {
-            MiddleSectionBlockerCard(
-                sectionRules = sectionRules,
-                onToggleSectionRule = onToggleSectionRule,
-                onAddSectionRule = onAddSectionRule
-            )
-        }
+        // #69 (batch 6): DROPDOWN 1 (In-App Section Guard) moved to
+        // its own page in the navigation drawer; see MainContent.
 
         // DROPDOWN 2: Prevent Uninstall, Strict Lock Mode & Lock Duration (Items 7 & 8)
         M3CollapsibleDropdownSection(
@@ -1167,16 +1078,8 @@ fun DashboardScreen(
                     }
                 }
 
-                // Per-App Internet Access Card (#63, batch 5): each
-                // app can be blocked on Wi-Fi and/or mobile data and
-                // given its own daily volume cap. The section is
-                // ACTIVE only while the Block VPN guard above is on
-                // (its firewall is usafe's own VPN); the global daily
-                // cap always wins over these per-app limits.
-                PerAppInternetCard(
-                    preferences = effectivePrefs,
-                    vpnGuardEnabled = isVpnConfigBlockEnabled
-                )
+                // #69 (batch 6): Per-App Internet Access (#63) moved
+                // to its own page in the navigation drawer.
 
                 // Force Stop Guard Card (#45, batch 2): force-stopping
                 // X Blocker from Settings kills every guard at once, so
@@ -1600,32 +1503,8 @@ fun DashboardScreen(
             }
         }
 
-        // DROPDOWN 3: Smart Focus Deep Work Schedules
-        M3CollapsibleDropdownSection(
-            title = tr(
-                "Smart Focus Deep Work Schedules",
-                "زمان‌بندی تمرکز هوشمند (Smart Focus)"
-            ),
-            subtitle = tr(
-                "Auto-lock phone during study, work, or sleep hours",
-                "قفل خودکار گوشی در ساعات مطالعه، کار یا خواب شبانه"
-            ),
-            badgeText = if (isSmartFocusEnabled) tr("Enabled", "فعال") else tr("Off", "خاموش"),
-            icon = Icons.Default.Timer,
-            accentColor = CyanTelemetry,
-            expanded = expandSmartFocusDropdown,
-            onToggleExpand = { expandSmartFocusDropdown = !expandSmartFocusDropdown },
-            testTag = "dropdown_smart_focus"
-        ) {
-            SmartFocusDashboardCard(
-                focusSlots = focusSlots,
-                isSmartFocusEnabled = isSmartFocusEnabled,
-                onToggleSmartFocusMaster = onToggleSmartFocusMaster,
-                onToggleFocusSlot = onToggleFocusSlot,
-                onAddFocusSlot = onAddFocusSlot,
-                onStartFocusSessionNow = onStartFocusSessionNow
-            )
-        }
+        // #69 (batch 6): DROPDOWN 3 (Smart Focus) moved to its own
+        // page in the navigation drawer; see MainContent.
 
         // DROPDOWN 4: Privacy Shield, PIN Lock & System Permissions
         val allPermsReady = allPermissionsGranted
@@ -1725,402 +1604,6 @@ fun DashboardScreen(
             onDismiss = { showHomeResetStreakYoutubeDialog = false }
         )
     }
-}
-
-/**
- * #63 (batch 5): the Per-App Internet Access card. Rules are edited
- * here and enforced by usafe's own VPN firewall (see PerAppFirewall)
- * — but ONLY while the Block VPN guard is on: with the guard off the
- * card is inactive and the firewall does not run. The global daily
- * cap (#43/#46) always takes precedence over these per-app limits.
- */
-@Composable
-private fun PerAppInternetCard(
-    preferences: ShieldPreferences,
-    vpnGuardEnabled: Boolean
-) {
-    val rules by preferences.perAppInternetRules.collectAsStateWithLifecycle()
-    var showPicker by remember { mutableStateOf(false) }
-
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = ObsidianCard),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(
-            1.dp,
-            if (vpnGuardEnabled) EmeraldShield.copy(alpha = 0.55f) else ObsidianBorder
-        )
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.WifiOff,
-                    contentDescription = null,
-                    tint = if (vpnGuardEnabled) EmeraldShield else ObsidianTextSecondary,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = tr("Per-App Internet Access", "دسترسی اینترنت برنامه‌ها"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                    Text(
-                        text = tr(
-                            "Block an app on Wi-Fi or mobile data, or give it a daily cap.",
-                            "اینترنت یک برنامه را روی وای‌فای یا داده موبایل ببندید، یا برایش سقف روزانه بگذارید."
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ObsidianTextSecondary
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            if (!vpnGuardEnabled) {
-                Text(
-                    text = tr(
-                        "Inactive — this section works only while Block VPN Setup (above) is ON.",
-                        "غیرفعال است — این بخش فقط وقتی کار می‌کند که «مسدود کردن تنظیم VPN» (بالا) روشن باشد."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = AmberWarning
-                )
-            } else {
-                Text(
-                    text = tr(
-                        "The overall daily cap always wins over per-app limits.",
-                        "سقف کلی روزانه همیشه بر محدودیت‌های تک‌برنامه‌ای اولویت دارد."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ObsidianTextSecondary
-                )
-            }
-            rules.forEach { rule ->
-                PerAppRuleRow(
-                    rule = rule,
-                    enabled = vpnGuardEnabled,
-                    onChange = { updated ->
-                        preferences.setPerAppInternetRules(
-                            rules.map { if (it.packageName == rule.packageName) updated else it }
-                        )
-                    },
-                    onRemove = {
-                        preferences.setPerAppInternetRules(rules - rule)
-                    }
-                )
-            }
-            if (rules.isEmpty()) {
-                Text(
-                    text = tr(
-                        "No apps added yet.",
-                        "هنوز برنامه‌ای اضافه نشده است."
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ObsidianTextSecondary,
-                    modifier = Modifier.padding(vertical = 6.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            Button(
-                onClick = { showPicker = true },
-                enabled = vpnGuardEnabled,
-                colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.testTag("per_app_add_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(tr("Add app", "افزودن برنامه"), fontWeight = FontWeight.Bold)
-            }
-        }
-    }
-
-    if (showPicker) {
-        PerAppPickerDialog(
-            existingPackages = rules.map { it.packageName }.toSet(),
-            onPick = { info ->
-                preferences.setPerAppInternetRules(
-                    rules + PerAppInternetRule(
-                        packageName = info.packageName,
-                        blockOnWifi = true,
-                        blockOnMobile = true
-                    )
-                )
-                showPicker = false
-            },
-            onDismiss = { showPicker = false }
-        )
-    }
-}
-
-/** #63: one app's rule row — name, Wi-Fi / mobile block switches, a
- *  daily-cap slider (same 50 MB–20 GB scale as the global caps),
- *  and remove. */
-@Composable
-private fun PerAppRuleRow(
-    rule: PerAppInternetRule,
-    enabled: Boolean,
-    onChange: (PerAppInternetRule) -> Unit,
-    onRemove: () -> Unit
-) {
-    val context = LocalContext.current
-    val appLabel = remember(rule.packageName) {
-        try {
-            val pm = context.packageManager
-            pm.getApplicationInfo(rule.packageName, 0).loadLabel(pm).toString()
-        } catch (_: Exception) {
-            rule.packageName
-        }
-    }
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(end = 8.dp)
-            ) {
-                Text(
-                    text = appLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White
-                )
-                Text(
-                    text = rule.packageName,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ObsidianTextSecondary
-                )
-            }
-            IconButton(
-                onClick = onRemove,
-                enabled = enabled,
-                modifier = Modifier.testTag("per_app_remove_${rule.packageName}")
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = tr("Remove", "حذف"),
-                    tint = CrimsonPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = tr("Block on Wi-Fi", "مسدود روی وای‌فای"),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White
-            )
-            Switch(
-                checked = rule.blockOnWifi,
-                onCheckedChange = { onChange(rule.copy(blockOnWifi = it)) },
-                enabled = enabled,
-                modifier = Modifier.testTag("per_app_block_wifi_${rule.packageName}"),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.Black,
-                    checkedTrackColor = EmeraldShield
-                )
-            )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = tr("Block on mobile data", "مسدود روی داده موبایل"),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White
-            )
-            Switch(
-                checked = rule.blockOnMobile,
-                onCheckedChange = { onChange(rule.copy(blockOnMobile = it)) },
-                enabled = enabled,
-                modifier = Modifier.testTag("per_app_block_mobile_${rule.packageName}"),
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Color.Black,
-                    checkedTrackColor = EmeraldShield
-                )
-            )
-        }
-        val capStops = DataUsageBudget.SLIDER_CAPS_MB
-        var capIndex by remember(rule.packageName, rule.dailyCapMb) {
-            mutableStateOf(DataUsageBudget.sliderIndexFor(rule.dailyCapMb).toFloat())
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = tr("Daily cap", "سقف روزانه"),
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White
-            )
-            Text(
-                text = if (rule.dailyCapMb <= 0) {
-                    tr("No cap", "بدون سقف")
-                } else {
-                    DataUsageBudget.formatBytes(DataUsageBudget.mbToBytes(rule.dailyCapMb))
-                },
-                style = MaterialTheme.typography.bodySmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (rule.dailyCapMb > 0) EmeraldShield else ObsidianTextSecondary,
-                modifier = Modifier.testTag("per_app_cap_label_${rule.packageName}")
-            )
-        }
-        Slider(
-            value = capIndex,
-            onValueChange = { capIndex = it },
-            onValueChangeFinished = {
-                onChange(
-                    rule.copy(
-                        dailyCapMb = DataUsageBudget.capForSliderIndex(capIndex.roundToInt())
-                    )
-                )
-            },
-            valueRange = 0f..(capStops.size - 1).toFloat(),
-            steps = capStops.size - 2,
-            enabled = enabled,
-            colors = SliderDefaults.colors(
-                thumbColor = EmeraldShield,
-                activeTrackColor = EmeraldShield
-            ),
-            modifier = Modifier.testTag("per_app_cap_slider_${rule.packageName}")
-        )
-    }
-}
-
-/** #63: pick an installed app to add a rule for. */
-@Composable
-private fun PerAppPickerDialog(
-    existingPackages: Set<String>,
-    onPick: (ResolvedAppInfo) -> Unit,
-    onDismiss: () -> Unit
-) {
-    val context = LocalContext.current
-    var installedApps by remember { mutableStateOf<List<ResolvedAppInfo>>(emptyList()) }
-    var query by remember { mutableStateOf("") }
-    LaunchedEffect(Unit) {
-        installedApps = withContext(Dispatchers.IO) {
-            AppPackageResolver.queryInstalledApps(context)
-        }
-    }
-    val visible = installedApps
-        .filter { it.isInstalled && it.packageName != context.packageName }
-        .filter { it.packageName !in existingPackages }
-        .filter {
-            query.isBlank() ||
-                it.appName.contains(query, ignoreCase = true) ||
-                it.packageName.contains(query, ignoreCase = true)
-        }
-        .sortedBy { it.appName.lowercase() }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = tr("Add app", "افزودن برنامه"),
-                color = Color.White,
-                fontWeight = FontWeight.Bold
-            )
-        },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = {
-                        Text(
-                            tr("Search apps…", "جستجوی برنامه‌ها…"),
-                            color = ObsidianTextSecondary
-                        )
-                    },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Default.Search,
-                            contentDescription = null,
-                            tint = ObsidianTextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = CrimsonPrimary,
-                        unfocusedBorderColor = ObsidianBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        cursorColor = CrimsonPrimary,
-                        focusedContainerColor = ObsidianSurface,
-                        unfocusedContainerColor = ObsidianSurface
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(320.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    visible.take(80).forEach { info ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onPick(info) }
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                Text(
-                                    text = info.appName,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White
-                                )
-                                Text(
-                                    text = info.packageName,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = ObsidianTextSecondary
-                                )
-                            }
-                        }
-                    }
-                    if (visible.isEmpty()) {
-                        Text(
-                            text = tr(
-                                "No apps to add.",
-                                "برنامه‌ای برای افزودن نیست."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ObsidianTextSecondary
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("Cancel", "لغو"), color = CrimsonPrimary)
-            }
-        },
-        containerColor = ObsidianCard
-    )
 }
 
 @Composable
@@ -2293,8 +1776,10 @@ fun M3CollapsibleDropdownSection(
 }
 
 /**
- * In-App Section Blocker Card for Instagram Reels & Telegram Search Box (Items 3 & 4):
- * Shows Full Block Page for both Instagram Reels and Telegram Search, while ignoring Telegram Archived Chats.
+ * In-App Section Blocker Card for Instagram Reels (Items 3 & 4):
+ * Shows the Full Block Page for Instagram Reels.
+ * (#67, batch 6: the Telegram Search Box option that used to sit
+ * beside it was removed at Mehdi's explicit order.)
  */
 @Composable
 fun MiddleSectionBlockerCard(
@@ -2307,13 +1792,8 @@ fun MiddleSectionBlockerCard(
         it.targetPackage.contains("instagram", ignoreCase = true) ||
             it.sectionName.contains("reels", ignoreCase = true)
     }
-    val telegramSearchRule = sectionRules.find {
-        it.targetPackage.contains("telegram", ignoreCase = true) ||
-            it.sectionName.contains("telegram", ignoreCase = true)
-    }
 
     val isInstagramReelsEnabled = instagramReelsRule?.isEnabled ?: true
-    val isTelegramSearchEnabled = telegramSearchRule?.isEnabled ?: true
 
     Column(
         modifier = modifier
@@ -2354,8 +1834,8 @@ fun MiddleSectionBlockerCard(
                     Column {
                         Text(
                             text = tr(
-                                "1. Instagram Reels Blocker (Full Block Page)",
-                                "۱. مسدودساز بخش Reels اینستاگرام (صفحه قفل کامل)"
+                                "Instagram Reels Blocker (Full Block Page)",
+                                "مسدودساز بخش Reels اینستاگرام (صفحه قفل کامل)"
                             ),
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Bold,
@@ -2399,83 +1879,6 @@ fun MiddleSectionBlockerCard(
             }
         }
 
-        // Option 2: Telegram Search Box (Archive Safe + Full Block Page)
-        Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = ObsidianCard,
-            border = BorderStroke(
-                1.dp,
-                if (isTelegramSearchEnabled) CyanTelemetry.copy(alpha = 0.5f) else ObsidianBorder
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.SearchOff,
-                        contentDescription = null,
-                        tint = if (isTelegramSearchEnabled) CyanTelemetry else ObsidianTextSecondary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = tr(
-                                "2. Telegram Search Box Blocker (Archive Safe)",
-                                "۲. مسدودساز باکس جستجوی تلگرام (ایمن برای آرشیو)"
-                            ),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = ObsidianTextPrimary
-                        )
-                        Text(
-                            text = tr(
-                                "Chats & Archived Chats work freely; tapping Search opens the Block Page.",
-                                "چت‌ها و بخش آرشیو کاملاً باز هستند؛ زدن روی جستجو صفحه قفل را باز می‌کند."
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            fontSize = 11.sp,
-                            color = ObsidianTextSecondary
-                        )
-                    }
-                }
-
-                Switch(
-                    checked = isTelegramSearchEnabled,
-                    onCheckedChange = {
-                        if (telegramSearchRule != null) {
-                            onToggleSectionRule(telegramSearchRule)
-                        } else {
-                            onAddSectionRule(
-                                SectionBlockRule(
-                                    targetPackage = "org.telegram.messenger",
-                                    sectionName = "Telegram Search Box",
-                                    triggerPattern = "search|جستجو|global search|جستجوی جهانی|search messages",
-                                    viewIdPattern = "search_src_text|chat_search|search_field",
-                                    isEnabled = true
-                                )
-                            )
-                        }
-                    },
-                    modifier = Modifier.testTag("middle_telegram_search_switch"),
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.Black,
-                        checkedTrackColor = CyanTelemetry
-                    )
-                )
-            }
-        }
     }
 }
 

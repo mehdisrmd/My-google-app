@@ -34,7 +34,6 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shield
@@ -45,7 +44,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -210,7 +208,6 @@ fun NoBeepStreakScreen(
     urgesDefeatedCount: Int,
     onResetStreak: (reason: String) -> Unit,
     onOpenPanicMode: () -> Unit = {},
-    onOpenAddictionQuiz: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -439,7 +436,8 @@ fun NoBeepStreakScreen(
         // Daily Motivational Quote Card (Item 10: Non-tappable, 1 new quote per day)
         MotivationalQuoteBannerCard(streakDays = days)
 
-        // Emergency Panic Button & Scientific Quiz Row
+        // Emergency Panic Button (the Scientific Quiz button that
+        // shared this row was removed in batch 6, #73)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -447,7 +445,7 @@ fun NoBeepStreakScreen(
             Button(
                 onClick = onOpenPanicMode,
                 modifier = Modifier
-                    .weight(1.3f)
+                    .weight(1f)
                     .height(52.dp)
                     .testTag("streak_panic_sos_button"),
                 colors = ButtonDefaults.buttonColors(
@@ -466,31 +464,6 @@ fun NoBeepStreakScreen(
                     text = tr("PANIC SOS", "دکمه اضطراری پنیک"),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Black
-                )
-            }
-
-            FilledTonalButton(
-                onClick = onOpenAddictionQuiz,
-                modifier = Modifier
-                    .weight(1f)
-                    .height(52.dp)
-                    .testTag("streak_retake_quiz_button"),
-                colors = ButtonDefaults.filledTonalButtonColors(
-                    containerColor = IndigoAccent.copy(alpha = 0.2f),
-                    contentColor = CyanTelemetry
-                ),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Psychology,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = tr("Dependency Quiz", "آزمون وابستگی"),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold
                 )
             }
         }

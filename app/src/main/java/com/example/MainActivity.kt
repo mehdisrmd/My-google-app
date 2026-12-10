@@ -62,6 +62,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -106,7 +107,6 @@ import com.example.ui.keywords.SourceUpdateUiState
 import com.example.ui.limits.AppLimitsAndSectionsScreen
 import com.example.ui.lockdown.LockdownActivity
 import com.example.ui.panic.PanicModeDialog
-import com.example.ui.quiz.ScientificAddictionQuizDialog
 import com.example.ui.report.ReportBugDialog
 import com.example.ui.security.PinLockOverlay
 import com.example.ui.security.BlackoutPrivacyCurtain
@@ -133,6 +133,24 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
+import androidx.compose.material3.rememberDrawerState
+import com.example.ui.dashboard.MiddleSectionBlockerCard
+import com.example.ui.dashboard.PerAppInternetCard
+import com.example.ui.focus.SmartFocusDashboardCard
+import com.example.ui.keywords.BlockLogView
 
 enum class ScreenTab {
     DASHBOARD,
@@ -140,6 +158,18 @@ enum class ScreenTab {
     LIMITS,
     KEYWORDS,
     INFO
+}
+
+/**
+ * #69 (batch 6): pages reachable from the navigation drawer. Each one
+ * hosts a secondary section that used to live inside the dashboard
+ * dropdowns or the Rules tab; the five primary tabs are unchanged.
+ */
+enum class DrawerPage {
+    BLOCK_LOG,
+    SECTION_GUARD,
+    PER_APP_INTERNET,
+    SMART_FOCUS
 }
 
 class MainActivity : ComponentActivity() {
@@ -348,13 +378,16 @@ fun MainContent(
     val coroutineScope = rememberCoroutineScope()
 
     var currentTab by remember { mutableStateOf(ScreenTab.DASHBOARD) }
+
+    // #69 (batch 6): navigation drawer state. A non-null drawerPage
+    // replaces the tab content with that drawer's own page (Back or
+    // the page's back row returns to the tabs).
+    var drawerPage by remember { mutableStateOf<DrawerPage?>(null) }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val isVpnConfigBlockEnabled by preferences.isVpnConfigBlockEnabled
+        .collectAsStateWithLifecycle()
     var showPanicModeDialog by remember { mutableStateOf(false) }
     var showReportBugDialog by remember { mutableStateOf(false) }
-
-    val hasCompletedQuiz by preferences.hasCompletedQuiz.collectAsStateWithLifecycle()
-    var showAddictionQuizDialog by remember {
-        mutableStateOf(!preferences.hasCompletedOnboardingQuiz())
-    }
 
     // #52 (batch 4): POST_NOTIFICATIONS is NEVER requested at launch.
     // The permission is asked for only from inside the app — the
@@ -565,10 +598,116 @@ fun MainContent(
         }
     }
 
-    BackHandler(enabled = currentTab != ScreenTab.DASHBOARD) {
+    BackHandler(enabled = drawerPage != null) {
+        drawerPage = null
+    }
+
+    BackHandler(enabled = drawerPage == null && currentTab != ScreenTab.DASHBOARD) {
         currentTab = ScreenTab.DASHBOARD
     }
 
+    // #69 (batch 6): the navigation drawer wraps the whole shell.
+    // Its entries open dedicated pages for the secondary sections
+    // (Block Log, Section Guard, Per-App Internet, Smart Focus).
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        gesturesEnabled = drawerState.isOpen,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = ObsidianCard,
+                modifier = Modifier.width(300.dp)
+            ) {
+                Text(
+                    text = tr("More", "بیشتر"),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    modifier = Modifier.padding(start = 24.dp, top = 20.dp, bottom = 8.dp)
+                )
+                NavigationDrawerItem(
+                    label = { Text(tr("Block Log", "گزارش مسدودی‌ها")) },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.History,
+                            contentDescription = null
+                        )
+                    },
+                    selected = drawerPage == DrawerPage.BLOCK_LOG,
+                    onClick = {
+                        drawerPage = DrawerPage.BLOCK_LOG
+                        coroutineScope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier
+                        .padding(NavigationDrawerItemDefaults.ItemPadding)
+                        .testTag("drawer_item_block_log")
+                )
+                NavigationDrawerItem(
+                    label = {
+                        Text(tr("Section Guard", "محافظ بخش‌های برنامه"))
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.VisibilityOff,
+                            contentDescription = null
+                        )
+                    },
+                    selected = drawerPage == DrawerPage.SECTION_GUARD,
+                    onClick = {
+                        drawerPage = DrawerPage.SECTION_GUARD
+                        coroutineScope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier
+                        .padding(NavigationDrawerItemDefaults.ItemPadding)
+                        .testTag("drawer_item_section_guard")
+                )
+                NavigationDrawerItem(
+                    label = {
+                        Text(tr("Per-App Internet", "اینترنت برنامه‌ها"))
+                    },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.WifiOff,
+                            contentDescription = null
+                        )
+                    },
+                    selected = drawerPage == DrawerPage.PER_APP_INTERNET,
+                    onClick = {
+                        drawerPage = DrawerPage.PER_APP_INTERNET
+                        coroutineScope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier
+                        .padding(NavigationDrawerItemDefaults.ItemPadding)
+                        .testTag("drawer_item_per_app_internet")
+                )
+                NavigationDrawerItem(
+                    label = { Text(tr("Smart Focus", "تمرکز هوشمند")) },
+                    icon = {
+                        Icon(
+                            imageVector = Icons.Default.Timer,
+                            contentDescription = null
+                        )
+                    },
+                    selected = drawerPage == DrawerPage.SMART_FOCUS,
+                    onClick = {
+                        drawerPage = DrawerPage.SMART_FOCUS
+                        coroutineScope.launch { drawerState.close() }
+                    },
+                    modifier = Modifier
+                        .padding(NavigationDrawerItemDefaults.ItemPadding)
+                        .testTag("drawer_item_smart_focus")
+                )
+                Text(
+                    text = tr(
+                        "Secondary tools live here; the main tabs below stay as they are.",
+                        "ابزارهای فرعی اینجاست؛ زبانه‌های اصلی پایین مثل قبل می‌مانند."
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ObsidianTextSecondary,
+                    modifier = Modifier.padding(start = 24.dp, end = 24.dp, top = 12.dp)
+                )
+            }
+        }
+    ) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Liquid Glass: ambient purple glows live behind the whole UI;
         // translucent surfaces above them read as real glass.
@@ -581,7 +720,8 @@ fun MainContent(
                     isDarkTheme = isDarkTheme,
                     isPersianLanguage = isPersianLanguage,
                     onToggleTheme = { preferences.setDarkTheme(!isDarkTheme) },
-                    onToggleLanguage = { preferences.setPersianLanguage(!isPersianLanguage) }
+                    onToggleLanguage = { preferences.setPersianLanguage(!isPersianLanguage) },
+                    onOpenDrawer = { coroutineScope.launch { drawerState.open() } }
                 )
             },
             bottomBar = {
@@ -657,6 +797,92 @@ fun MainContent(
                 }
             }
         ) { innerPadding ->
+            // #69 (batch 6): while a drawer page is open it replaces
+            // the tab content (the bottom tab bar stays visible; Back
+            // returns to the tabs).
+            val openDrawerPage = drawerPage
+            if (openDrawerPage != null) {
+                when (openDrawerPage) {
+                    DrawerPage.BLOCK_LOG -> BlockLogView(
+                        incidents = incidents,
+                        streakDays = streakDays,
+                        appLimits = appLimits,
+                        preferences = preferences,
+                        usageRefreshTrigger = usageRefreshTrigger,
+                        onBack = { drawerPage = null },
+                        onDeleteIncidents = { toDelete ->
+                            coroutineScope.launch { repository.deleteIncidents(toDelete) }
+                        },
+                        onClearHistory = {
+                            coroutineScope.launch { repository.clearAllIncidents() }
+                        },
+                        modifier = Modifier.padding(innerPadding)
+                    )
+
+                    DrawerPage.SECTION_GUARD -> DrawerSectionPage(
+                        titleEn = "Section Guard",
+                        titleFa = "محافظ بخش‌های برنامه",
+                        onBack = { drawerPage = null },
+                        modifier = Modifier.padding(innerPadding)
+                    ) {
+                        MiddleSectionBlockerCard(
+                            sectionRules = sectionRules,
+                            onToggleSectionRule = { rule ->
+                                coroutineScope.launch { repository.toggleSectionRule(rule) }
+                            },
+                            onAddSectionRule = { rule ->
+                                coroutineScope.launch { repository.saveSectionRule(rule) }
+                            }
+                        )
+                    }
+
+                    DrawerPage.PER_APP_INTERNET -> DrawerSectionPage(
+                        titleEn = "Per-App Internet",
+                        titleFa = "اینترنت برنامه‌ها",
+                        onBack = { drawerPage = null },
+                        modifier = Modifier.padding(innerPadding)
+                    ) {
+                        PerAppInternetCard(
+                            preferences = preferences,
+                            vpnGuardEnabled = isVpnConfigBlockEnabled
+                        )
+                    }
+
+                    DrawerPage.SMART_FOCUS -> DrawerSectionPage(
+                        titleEn = "Smart Focus",
+                        titleFa = "تمرکز هوشمند",
+                        onBack = { drawerPage = null },
+                        modifier = Modifier.padding(innerPadding)
+                    ) {
+                        SmartFocusDashboardCard(
+                            focusSlots = focusSlots,
+                            isSmartFocusEnabled = isSmartFocusEnabled,
+                            onToggleSmartFocusMaster = {
+                                preferences.setSmartFocusEnabled(it)
+                            },
+                            onToggleFocusSlot = { slot ->
+                                coroutineScope.launch { repository.toggleFocusSlot(slot) }
+                            },
+                            onAddFocusSlot = { slot ->
+                                coroutineScope.launch { repository.saveFocusSlot(slot) }
+                            },
+                            onStartFocusSessionNow = { title, durationMins ->
+                                coroutineScope.launch {
+                                    repository.recordIncident(
+                                        matchedWord = "Smart Focus: $title (${durationMins}m)",
+                                        sourceApp = "Smart Focus Deep Work",
+                                        durationMinutes = durationMins
+                                    )
+                                }
+                                onTriggerLockdown(
+                                    "Smart Focus: $title (${durationMins}m)",
+                                    durationMins
+                                )
+                            }
+                        )
+                    }
+                }
+            } else {
             AnimatedContent(
                 targetState = currentTab,
                 transitionSpec = {
@@ -750,7 +976,6 @@ fun MainContent(
                         },
                         onOpenTestSandbox = {},
                         onOpenPanicMode = { showPanicModeDialog = true },
-                        onOpenAddictionQuiz = { showAddictionQuizDialog = true },
                         onResetAppFromScratch = {},
                         modifier = Modifier.padding(innerPadding)
                     )
@@ -766,7 +991,6 @@ fun MainContent(
                             preferences.resetStreak(reason)
                         },
                         onOpenPanicMode = { showPanicModeDialog = true },
-                        onOpenAddictionQuiz = { showAddictionQuizDialog = true },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -948,17 +1172,6 @@ fun MainContent(
                                 app.adultBlocklistStore.readDomains().size
                             )
                         },
-                        incidents = incidents,
-                        incidentStreakDays = streakDays,
-                        incidentAppLimits = appLimits,
-                        incidentPreferences = preferences,
-                        incidentUsageRefreshTrigger = usageRefreshTrigger,
-                        onDeleteIncidents = { toDelete ->
-                            coroutineScope.launch { repository.deleteIncidents(toDelete) }
-                        },
-                        onClearIncidentHistory = {
-                            coroutineScope.launch { repository.clearHistory() }
-                        },
                         modifier = Modifier.padding(innerPadding)
                     )
                 }
@@ -976,6 +1189,7 @@ fun MainContent(
                     )
                 }
                 }
+            }
             }
 
             if (showPanicModeDialog) {
@@ -1011,21 +1225,6 @@ fun MainContent(
             if (showReportBugDialog) {
                 ReportBugDialog(
                     onDismiss = { showReportBugDialog = false }
-                )
-            }
-
-            // NoBeep-Style Scientific Addiction Assessment Quiz (Item 16: First launch + Retake)
-            if (showAddictionQuizDialog) {
-                ScientificAddictionQuizDialog(
-                    isFirstLaunchOnboarding = !hasCompletedQuiz,
-                    onQuizCompleted = { scorePercent, severityEn, severityFa ->
-                        preferences.saveAddictionQuizResult(
-                            scorePercent = scorePercent,
-                            severityEn = severityEn,
-                            severityFa = severityFa
-                        )
-                    },
-                    onDismiss = { showAddictionQuizDialog = false }
                 )
             }
         }
@@ -1130,6 +1329,7 @@ fun MainContent(
             BlackoutPrivacyCurtain()
         }
     }
+    }
 }
 
 @Composable
@@ -1137,7 +1337,8 @@ private fun XBlockerCompactTopBar(
     isDarkTheme: Boolean,
     isPersianLanguage: Boolean,
     onToggleTheme: () -> Unit,
-    onToggleLanguage: () -> Unit
+    onToggleLanguage: () -> Unit,
+    onOpenDrawer: () -> Unit
 ) {
     val themeIconRotation by animateFloatAsState(
         targetValue = if (isDarkTheme) 0f else 180f,
@@ -1159,6 +1360,17 @@ private fun XBlockerCompactTopBar(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // #69 (batch 6): opens the navigation drawer.
+                IconButton(
+                    onClick = onOpenDrawer,
+                    modifier = Modifier.testTag("topbar_drawer_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Menu,
+                        contentDescription = tr("More", "بیشتر"),
+                        tint = ObsidianTextPrimary
+                    )
+                }
                 Image(
                     painter = painterResource(id = R.drawable.ic_stop_sign_x_blocker_1794123976741),
                     contentDescription = "usafe Minimal Icon",
@@ -1325,6 +1537,56 @@ private fun RowScope.XBlockerNavItem(
                     color = ObsidianTextPrimary
                 )
             }
+        }
+    }
+}
+
+/**
+ * #69 (batch 6): shell for a navigation-drawer page — a back row with
+ * the page title over a vertically scrolling content column. (The
+ * Block Log page does not use this shell: BlockLogView carries its
+ * own back row.)
+ */
+@Composable
+private fun DrawerSectionPage(
+    titleEn: String,
+    titleFa: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    Column(modifier = modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 8.dp, end = 20.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("drawer_page_back_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "Back",
+                    tint = Color.White
+                )
+            }
+            Text(
+                text = tr(titleEn, titleFa),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            content()
         }
     }
 }

@@ -502,6 +502,16 @@ class ShieldAccessibilityService : AccessibilityService() {
                     //     fast path; this covers a missed broadcast).
                     flushDeferredOverlay()
 
+                    // #72 (batch 6): the data-cap progress
+                    // notification refreshes on its own cadence here,
+                    // BEFORE the lockdown branch below can `continue`
+                    // past it and before the master-protection gate —
+                    // it used to be refreshed only inside
+                    // manageDataCapWarnings, which a running lockdown
+                    // starved indefinitely, leaving stale cap/usage
+                    // values in the shade.
+                    maybeRefreshDataCapProgressNotification(now)
+
                     // 2. Lockdown Enforcement: while a lock counts down,
                     //    #39 (batch 2) splits behavior on Strict Lock Mode:
                     //    STRICT ON — the whole phone stays pinned to the
@@ -512,12 +522,18 @@ class ShieldAccessibilityService : AccessibilityService() {
                     //    again; every other app stays usable.
                     if (preferences.isCurrentlyLocked()) {
                         val strictMode = preferences.getStrictModeEnabled()
+                        // #64/#65 (batch 6): the lock's own scope is
+                        // consulted alongside the Strict toggle — a
+                        // per-app limit never pins the phone, an
+                        // adult/keyword lock always does.
+                        val lockScope = preferences.getActiveLockScope()
                         val shouldEnforce = when {
-                            LockdownPinningPolicy.shouldPinWholePhone(strictMode) ->
+                            LockdownPinningPolicy.shouldPinWholePhone(strictMode, lockScope) ->
                                 activePkg.isNotBlank() &&
                                     !preferences.isPackageAllowedDuringLockdown(activePkg)
                             LockdownPinningPolicy.shouldReblockForegroundApp(
                                 strictModeEnabled = strictMode,
+                                scope = lockScope,
                                 activeLockPackage = preferences.getActiveLockPackage(),
                                 foregroundPackage = activePkg
                             ) -> true
@@ -696,6 +712,9 @@ class ShieldAccessibilityService : AccessibilityService() {
                                     activePkg.ifBlank { lastForegroundPackage }
                                 ),
                                 graceAvailable = false,
+                                // #65 (batch 6): the post-grace re-block
+                                // is the same keyword trigger — full-device.
+                                lockScope = LockScope.FULL_DEVICE,
                                 lockPackage = activePkg.ifBlank { lastForegroundPackage }
                                     .takeIf { it.isNotBlank() },
                                 // #47 Scope B: a grace re-block is a new
@@ -826,9 +845,12 @@ class ShieldAccessibilityService : AccessibilityService() {
         //    because the overlay instantly returned on unrelated events).
         if (preferences.isCurrentlyLocked()) {
             val strictMode = preferences.getStrictModeEnabled()
-            val shouldEnforce = LockdownPinningPolicy.shouldPinWholePhone(strictMode) ||
+            // #64/#65 (batch 6): same scope-aware split as the ticker.
+            val lockScope = preferences.getActiveLockScope()
+            val shouldEnforce = LockdownPinningPolicy.shouldPinWholePhone(strictMode, lockScope) ||
                 LockdownPinningPolicy.shouldReblockForegroundApp(
                     strictModeEnabled = strictMode,
+                    scope = lockScope,
                     activeLockPackage = preferences.getActiveLockPackage(),
                     foregroundPackage = pkgName
                 )
@@ -985,8 +1007,9 @@ class ShieldAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 4. Check Specific App Section Blocker (Instagram Reels & Telegram Search Box)
-        // Confirmed by User (Item 4): Show Full Block Page for both Telegram Search and Instagram Reels!
+        // 4. Check Specific App Section Blocker (Instagram Reels, YouTube Shorts, …)
+        // Confirmed by User (Item 4): Show Full Block Page for blocked sections!
+        // (#67, batch 6: the Telegram Search Box rule was removed.)
         val matchedSectionRule = TextContentScanner.findMatchingSectionRule(
             root = rootNode,
             currentPackage = activeRootPkg,
@@ -1067,6 +1090,10 @@ class ShieldAccessibilityService : AccessibilityService() {
                     blockReason = "Adult site",
                     blockedUrl = blockedHost,
                     lockPackage = activeRootPkg,
+                    // #65 (batch 6): adult content is a severe
+                    // trigger — the full-device lockdown applies
+                    // until the timer ends.
+                    lockScope = LockScope.FULL_DEVICE,
                     incidentAlreadyRecorded = true,
                     // #47 Scope B: the blocklist adult path is the
                     // ADULT section by construction.
@@ -1101,7 +1128,11 @@ class ShieldAccessibilityService : AccessibilityService() {
                         lockPackage = activeRootPkg,
                         warningSection = BlockEscalationPolicy.sectionForKeywordCategory(
                             matchedMatch.category
-                        )
+                        ),
+                        // #65 (batch 6): a blocked keyword seen on
+                        // screen is a severe trigger — the full-device
+                        // lockdown applies until the timer ends.
+                        lockScope = LockScope.FULL_DEVICE
                     )
                 }
             }
@@ -1167,7 +1198,14 @@ class ShieldAccessibilityService : AccessibilityService() {
                         nowMs = now,
                         zoneOffsetMs = TimeZone.getDefault().getOffset(now).toLong()
                     ),
-                    lockPackage = matchedLimit.packageName
+                    // #64 (batch 6): a per-app time limit blocks ONLY
+                    // this app — never the whole phone, whatever the
+                    // Strict Lock Mode toggle says. #66: no 10-second
+                    // grace in this flow (graceAvailable stays false,
+                    // as it has always been on this path).
+                    graceAvailable = false,
+                    lockPackage = matchedLimit.packageName,
+                    lockScope = LockScope.SINGLE_APP
                 )
             }
         }
@@ -1213,7 +1251,13 @@ class ShieldAccessibilityService : AccessibilityService() {
         blockedUrl: String? = null,
         lockPackage: String? = null,
         incidentAlreadyRecorded: Boolean = false,
-        warningSection: BlockEscalationPolicy.Section? = null
+        warningSection: BlockEscalationPolicy.Section? = null,
+        // #64/#65 (batch 6): how far this lock reaches. Only the
+        // trigger paths Mehdi ruled on pass a scope: per-app time
+        // limits are SINGLE_APP (#64), adult content and blocked
+        // keywords are FULL_DEVICE (#65). Everything else keeps the
+        // default — the Strict Lock Mode toggle decides, as before.
+        lockScope: LockScope = LockScope.FOLLOW_TOGGLE
     ) {
         val durationMinutes = customDurationMinutes ?: preferences.getLockDurationMinutes()
         // Check-then-start must be one atomic step: the 1-second ticker (IO
@@ -1245,7 +1289,8 @@ class ShieldAccessibilityService : AccessibilityService() {
                 sourceApp = sourceApp,
                 graceAvailable = graceAvailable,
                 lockPackage = lockPackage,
-                warningSection = warningSectionName
+                warningSection = warningSectionName,
+                lockScope = lockScope
             )
         }
 
@@ -1484,38 +1529,29 @@ class ShieldAccessibilityService : AccessibilityService() {
             lastDataUsageCheckMs = now
             val wifiCapMb = preferences.getDataLimitWifiMb()
             val mobileCapMb = preferences.getDataLimitMobileMb()
-            // #60 (batch 5): the progress notification rides the same
-            // throttled evaluation — it needs the usage read even when
-            // no cap is set (to know there is nothing to report).
-            val progressNotificationOn = preferences.isDataCapProgressNotificationEnabled()
-            if (wifiCapMb > 0 || mobileCapMb > 0 || progressNotificationOn) {
+            // #72 (batch 6): the progress notification is refreshed
+            // separately (maybeRefreshDataCapProgressNotification, on
+            // the ticker) — this evaluation only raises cap warnings.
+            if (wifiCapMb > 0 || mobileCapMb > 0) {
                 val usage = DataUsageMeter.todayUsageBytes(
                     this@ShieldAccessibilityService,
                     preferences
                 )
-                if (wifiCapMb > 0 || mobileCapMb > 0) {
-                    val exceeded = DataCapEnforcer.exceededTransports(
-                        wifiUsedBytes = usage.wifiBytes,
-                        wifiCapMb = wifiCapMb,
-                        mobileUsedBytes = usage.mobileBytes,
-                        mobileCapMb = mobileCapMb
-                    )
-                    val resolvedDays = mapOf(
-                        DataCapEnforcer.Transport.WIFI to preferences.getDataCapWifiResolvedDay(),
-                        DataCapEnforcer.Transport.MOBILE to preferences.getDataCapMobileResolvedDay()
-                    )
-                    val fresh = DataCapEnforcer.newWarnings(exceeded, active, resolvedDays, today)
-                    for (transport in fresh) {
-                        activateDataCapWarning(transport, today)
-                    }
-                    active = dataCapWarningTransports()
-                }
-                refreshDataCapProgressNotification(
-                    usage = usage,
+                val exceeded = DataCapEnforcer.exceededTransports(
+                    wifiUsedBytes = usage.wifiBytes,
                     wifiCapMb = wifiCapMb,
-                    mobileCapMb = mobileCapMb,
-                    enabled = progressNotificationOn
+                    mobileUsedBytes = usage.mobileBytes,
+                    mobileCapMb = mobileCapMb
                 )
+                val resolvedDays = mapOf(
+                    DataCapEnforcer.Transport.WIFI to preferences.getDataCapWifiResolvedDay(),
+                    DataCapEnforcer.Transport.MOBILE to preferences.getDataCapMobileResolvedDay()
+                )
+                val fresh = DataCapEnforcer.newWarnings(exceeded, active, resolvedDays, today)
+                for (transport in fresh) {
+                    activateDataCapWarning(transport, today)
+                }
+                active = dataCapWarningTransports()
             }
         }
 
@@ -1539,6 +1575,38 @@ class ShieldAccessibilityService : AccessibilityService() {
     // actually changes (usage moved), not on every evaluation tick.
     @Volatile
     private var lastDataCapNotificationText: String? = null
+
+    // #72 (batch 6): throttle for the standalone notification
+    // refresh below.
+    @Volatile
+    private var lastDataCapNotifRefreshMs: Long = 0L
+
+    /**
+     * #72 (batch 6): the progress notification's single refresh path.
+     * Reads the caps and the toggle straight from preferences and the
+     * usage from the same meter the in-app card uses, so the shade
+     * can only ever show the caps the user actually set and usage
+     * figures from the same source as the card. Called from the
+     * ticker on a ~15 s cadence, independent of the data-cap warning
+     * machinery (which a lockdown or the master toggle can starve).
+     */
+    private fun maybeRefreshDataCapProgressNotification(now: Long) {
+        if (now - lastDataCapNotifRefreshMs < 15_000L) return
+        lastDataCapNotifRefreshMs = now
+        val enabled = preferences.isDataCapProgressNotificationEnabled()
+        // Nothing posted and nothing to post: skip the usage read.
+        if (!enabled && lastDataCapNotificationText == null) return
+        val usage = DataUsageMeter.todayUsageBytes(
+            this@ShieldAccessibilityService,
+            preferences
+        )
+        refreshDataCapProgressNotification(
+            usage = usage,
+            wifiCapMb = preferences.getDataLimitWifiMb(),
+            mobileCapMb = preferences.getDataLimitMobileMb(),
+            enabled = enabled
+        )
+    }
 
     /**
      * #60 (batch 5): keeps the standing data-cap progress notification

@@ -17,7 +17,6 @@ import com.example.ui.components.MotivationalQuotesRepository
 import com.example.ui.components.WeeklyActivityCalculator
 import com.example.ui.i18n.AppStrings
 import com.example.ui.info.AppInfo
-import com.example.ui.quiz.ScientificAddictionQuizRepository
 import com.example.ui.streak.STREAK_MILESTONES
 import com.example.ui.theme.AppThemeState
 import com.example.ui.theme.ObsidianBg
@@ -267,12 +266,7 @@ class ExampleRobolectricTest {
         assertEquals(0, STREAK_MILESTONES.first().days)
         assertEquals(90, STREAK_MILESTONES.last().days)
 
-        // Item 16: NoBeep-Style Scientific Addiction Assessment Quiz
-        assertEquals(8, ScientificAddictionQuizRepository.questions.size)
-        val lowEval = ScientificAddictionQuizRepository.evaluateScore(2)
-        assertTrue(lowEval.scorePercent < 20)
-        val highEval = ScientificAddictionQuizRepository.evaluateScore(22)
-        assertTrue(highEval.scorePercent >= 80)
+        // Item 16 (the Scientific Addiction Quiz) was removed in batch 6 (#73).
 
     }
 

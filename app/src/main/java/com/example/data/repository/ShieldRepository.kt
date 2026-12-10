@@ -47,8 +47,27 @@ class ShieldRepository(
     init {
         CoroutineScope(Dispatchers.IO).launch {
             removeAdultPresetKeywords()
+            removeTelegramSearchSectionRule()
             seedDefaultSectionRulesIfNeeded()
             removePredefinedExampleLimitsIfAny()
+        }
+    }
+
+    /**
+     * #67 (batch 6) upgrade cleanup: the Telegram Search Box section
+     * limit was removed at Mehdi's explicit order. Installs made
+     * before batch 6 already hold the seeded row in the database, so
+     * it is deleted here — scoped by the seeded rule's exact section
+     * name, the same pattern as [removeAdultPresetKeywords]. The
+     * backup-restore path filters the same name out, so an old backup
+     * cannot bring the feature back either.
+     */
+    suspend fun removeTelegramSearchSectionRule() {
+        val existing = dao.getAllSectionRulesSync()
+        for (rule in existing) {
+            if (rule.sectionName == DefaultSectionRules.REMOVED_TELEGRAM_SEARCH_SECTION_NAME) {
+                dao.deleteSectionRuleById(rule.id)
+            }
         }
     }
 
@@ -296,6 +315,9 @@ class ShieldRepository(
                     val secName = item.optString("sectionName", "").trim()
                     val trig = item.optString("triggerPattern", "").trim()
                     if (targetPkg.isEmpty() || secName.isEmpty() || trig.isEmpty()) continue
+                    // #67 (batch 6): the removed Telegram Search rule
+                    // must not come back through an old backup.
+                    if (secName == DefaultSectionRules.REMOVED_TELEGRAM_SEARCH_SECTION_NAME) continue
                     restoredSections.add(
                         SectionBlockRule(
                             targetPackage = targetPkg,
