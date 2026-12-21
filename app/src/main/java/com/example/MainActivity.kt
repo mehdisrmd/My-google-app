@@ -1005,9 +1005,17 @@ fun MainContent(
                             coroutineScope.launch { repository.toggleAppUsageLimit(limit) }
                         },
                         onDeleteAppLimit = { pkg ->
+                            com.example.deviceowner.DeviceOwnerManager
+                                .setPackageSuspended(context, pkg, false)
                             coroutineScope.launch { repository.deleteAppUsageLimit(pkg) }
                         },
                         onSaveAppLimit = { limit ->
+                            // #89 (batch 7): a NEW limit's timer starts
+                            // at zero — baseline today's system usage
+                            // so earlier use does not inflate it.
+                            if (appLimits.none { it.packageName == limit.packageName }) {
+                                preferences.resetTodayAppUsage(limit.packageName, limit.appName)
+                            }
                             coroutineScope.launch { repository.saveAppUsageLimit(limit) }
                         },
                         onToggleSectionRule = { rule ->

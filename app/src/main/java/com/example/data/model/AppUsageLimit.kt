@@ -38,6 +38,6 @@ data class AppUsageLimit(
     }
 
     companion object {
-        const val COOLDOWN_DURATION_MS: Long = 2L * 60L * 60L * 1000L // 2 Hours (7,200,000 ms)
+        const val COOLDOWN_DURATION_MS: Long = 1L * 60L * 60L * 1000L // 1 Hour (3,600,000 ms) — #90 batch 7
     }
 }

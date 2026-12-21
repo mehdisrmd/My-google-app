@@ -51,6 +51,7 @@ import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianTextPrimary
 import com.example.ui.theme.ObsidianTextSecondary
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -94,7 +95,7 @@ fun TestSandboxDialog(
                     text = "Test Blocker & Section Scanner",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = ObsidianTextPrimary
                 )
             }
         },
@@ -119,8 +120,8 @@ fun TestSandboxDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = if (matchResult != null) CrimsonPrimary else IndigoColor,
                         unfocusedBorderColor = ObsidianCard,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary
                     ),
                     shape = RoundedCornerShape(12.dp),
                     trailingIcon = {
@@ -195,7 +196,7 @@ fun TestSandboxDialog(
                                 Text(
                                     text = "Trigger: \"${matchResult.matchedKeyword}\" (${matchResult.category})",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White
+                                    color = ObsidianTextPrimary
                                 )
                             }
                         }

@@ -115,7 +115,18 @@ class ShieldVpnService : VpnService() {
                 // keep their normal connectivity.
                 .addRoute("0.0.0.0", 0)
             var allowedAny = false
+            if (PerAppFirewall.BLOCK_ALL in blocked) {
+                // #84: global daily cap reached — every app's traffic
+                // drops (background downloads stop), except usafe's
+                // own so the app itself keeps working.
+                try {
+                    builder.addDisallowedApplication(packageName)
+                } catch (_: PackageManager.NameNotFoundException) {
+                }
+                allowedAny = true
+            }
             for (pkg in blocked) {
+                if (pkg == PerAppFirewall.BLOCK_ALL) continue
                 try {
                     builder.addAllowedApplication(pkg)
                     allowedAny = true

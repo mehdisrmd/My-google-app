@@ -72,11 +72,9 @@ object PerAppFirewall {
             return
         }
         val rules = preferences.getPerAppInternetRules()
-        if (rules.isEmpty()) {
-            desiredBlocked = emptySet()
-            if (isActive) requestStop(appContext)
-            return
-        }
+        // #84 (batch 7): even with no per-app rules, a reached
+        // global daily cap must stop background downloads — the
+        // evaluation below therefore runs regardless of rules.
         // Without the one-time VPN consent (asked when the guard was
         // enabled) the TUN cannot be established; stay silent and let
         // the next evaluation retry.
@@ -124,7 +122,7 @@ object PerAppFirewall {
             transport = transport,
             usageBytesOnTransport = perAppUsage,
             globalCapExceededOnTransport = globalExceeded
-        )
+        ) + if (globalExceeded) setOf(BLOCK_ALL) else emptySet()
         desiredBlocked = blocked
         if (blocked.isEmpty()) {
             if (isActive) requestStop(appContext)
@@ -132,6 +130,10 @@ object PerAppFirewall {
             requestApply(appContext, blocked)
         }
     }
+
+    /** Sentinel in the blocked set: route EVERY app (except usafe
+     *  itself) into the drop TUN — global cap reached (#84). */
+    const val BLOCK_ALL = "*"
 
     fun requestApply(context: Context, blocked: Set<String>) {
         try {

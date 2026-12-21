@@ -371,7 +371,14 @@ fun AppLimitsAndSectionsScreen(
             ) {
             when (selectedTab) {
                 0 -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
+                    // #88 (batch 7): ONE scrollable column for the whole
+                    // tab — the data card used to eat the screen and the
+                    // limited-apps list below was unreachable.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                    ) {
                         // #43 (batch 2): daily data-usage caps sit at the
                         // top of the Limits tab, above the per-app limits.
                         DataUsageLimitsCard(
@@ -379,7 +386,6 @@ fun AppLimitsAndSectionsScreen(
                             nowMs = nowMs,
                             usageAccessGranted = hasUsageStatsPerm
                         )
-                        Box(modifier = Modifier.weight(1f)) {
                     AppLimitsList(
                         appLimits = appLimits,
                         preferences = preferences,
@@ -388,8 +394,8 @@ fun AppLimitsAndSectionsScreen(
                         onToggle = { limit ->
                             if (limit.isEnabled && limit.isCooldownActive(nowMs)) {
                                 cooldownNoticeMessage = tr(
-                                    "2-Hour Cooldown Active: You must wait ${limit.formatRemainingCooldown(nowMs)} before disabling ${limit.appName}'s limit.",
-                                    "قفل ۲ ساعته فعال است: باید ${limit.formatRemainingCooldown(nowMs)} صبر کنید تا محدودیت ${limit.appName} را غیرفعال کنید."
+                                    "1-Hour Cooldown Active: You must wait ${limit.formatRemainingCooldown(nowMs)} before disabling ${limit.appName}'s limit.",
+                                    "قفل ۱ ساعته فعال است: باید ${limit.formatRemainingCooldown(nowMs)} صبر کنید تا محدودیت ${limit.appName} را غیرفعال کنید."
                                 )
                             } else {
                                 onToggleAppLimit(limit)
@@ -398,8 +404,8 @@ fun AppLimitsAndSectionsScreen(
                         onEditLimit = { limit ->
                             if (limit.isCooldownActive(nowMs)) {
                                 cooldownNoticeMessage = tr(
-                                    "2-Hour Cooldown Active: You must wait ${limit.formatRemainingCooldown(nowMs)} before changing ${limit.appName}'s timer.",
-                                    "قفل ۲ ساعته فعال است: باید ${limit.formatRemainingCooldown(nowMs)} صبر کنید تا تایمر ${limit.appName} را تغییر دهید."
+                                    "1-Hour Cooldown Active: You must wait ${limit.formatRemainingCooldown(nowMs)} before changing ${limit.appName}'s timer.",
+                                    "قفل ۱ ساعته فعال است: باید ${limit.formatRemainingCooldown(nowMs)} صبر کنید تا تایمر ${limit.appName} را تغییر دهید."
                                 )
                             } else {
                                 editingAppLimit = limit
@@ -408,8 +414,8 @@ fun AppLimitsAndSectionsScreen(
                         onDelete = { limit ->
                             if (limit.isCooldownActive(nowMs)) {
                                 cooldownNoticeMessage = tr(
-                                    "2-Hour Cooldown Active: You must wait ${limit.formatRemainingCooldown(nowMs)} before removing ${limit.appName}'s limit.",
-                                    "قفل ۲ ساعته فعال است: باید ${limit.formatRemainingCooldown(nowMs)} صبر کنید تا محدودیت ${limit.appName} را حذف کنید."
+                                    "1-Hour Cooldown Active: You must wait ${limit.formatRemainingCooldown(nowMs)} before removing ${limit.appName}'s limit.",
+                                    "قفل ۱ ساعته فعال است: باید ${limit.formatRemainingCooldown(nowMs)} صبر کنید تا محدودیت ${limit.appName} را حذف کنید."
                                 )
                             } else {
                                 onDeleteAppLimit(limit.packageName)
@@ -424,7 +430,7 @@ fun AppLimitsAndSectionsScreen(
                         },
                         onTriggerUsageLockdown = onTriggerUsageLockdown
                     )
-                        }
+                    Spacer(modifier = Modifier.height(96.dp))
                     }
                 }
 
@@ -502,10 +508,12 @@ fun AppLimitsAndSectionsScreen(
                     showAddLimitDialog = false
                     editingAppLimit = null
                 },
-                onSave = { limit ->
+                onSave = { limit, keepOpen ->
                     onSaveAppLimit(limit)
-                    showAddLimitDialog = false
-                    editingAppLimit = null
+                    if (!keepOpen) {
+                        showAddLimitDialog = false
+                        editingAppLimit = null
+                    }
                 }
             )
         }
@@ -610,19 +618,6 @@ private fun DataUsageLimitsCard(
                         color = AmberWarning,
                         modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = { ShieldPreferences.requestUsageStatsPermission(context) },
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
-                        shape = RoundedCornerShape(8.dp),
-                        modifier = Modifier.testTag("data_limits_grant_button")
-                    ) {
-                        Text(
-                            tr("Grant", "اعطا"),
-                            color = Color.Black,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
                 }
             }
             DataCapRow(
@@ -631,7 +626,7 @@ private fun DataUsageLimitsCard(
                 capMb = wifiCapMb,
                 onSelectCap = { preferences.setDataLimitWifiMb(it) },
                 testTagPrefix = "data_limit_wifi",
-                slidersEnabled = usageAccessGranted
+                slidersEnabled = usageAccessGranted && progressNotificationEnabled
             )
             Spacer(modifier = Modifier.height(12.dp))
             DataCapRow(
@@ -640,7 +635,7 @@ private fun DataUsageLimitsCard(
                 capMb = mobileCapMb,
                 onSelectCap = { preferences.setDataLimitMobileMb(it) },
                 testTagPrefix = "data_limit_mobile",
-                slidersEnabled = usageAccessGranted
+                slidersEnabled = usageAccessGranted && progressNotificationEnabled
             )
 
             // #60 (batch 5): the standing progress notification for
@@ -891,7 +886,7 @@ fun AppLimitsList(
 
     if (appLimits.isEmpty()) {
         Box(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             Card(
@@ -931,12 +926,11 @@ fun AppLimitsList(
             }
         }
     } else {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 96.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            items(appLimits, key = { it.packageName }) { limit ->
+            appLimits.forEach { limit ->
                 val usedSeconds = remember(usageRefreshTick, nowMs, limit.packageName, limit.appName) {
                     preferences.getTodayAppUsageSeconds(limit.packageName, limit.appName)
                 }
@@ -1092,7 +1086,7 @@ fun AppLimitsList(
                             }
                         }
 
-                        // 2-Hour Change Cooldown Status Badge
+                        // 1-Hour Change Cooldown Status Badge
                         Spacer(modifier = Modifier.height(8.dp))
                         Surface(
                             shape = RoundedCornerShape(8.dp),
@@ -1121,13 +1115,13 @@ fun AppLimitsList(
                                     Text(
                                         text = if (isOnCooldown) {
                                             tr(
-                                                "Timer Locked (2h Cooldown): Wait $cooldownLabel to change",
-                                                "تایمر قفل است (قفل ۲ ساعته): $cooldownLabel صبر کنید"
+                                                "Timer Locked (1h Cooldown): Wait $cooldownLabel to change",
+                                                "تایمر قفل است (قفل ۱ ساعته): $cooldownLabel صبر کنید"
                                             )
                                         } else {
                                             tr(
-                                                "Timer Unlocked: Editable (Locks for 2h after change)",
-                                                "تایمر باز است: قابل ویرایش (پس از تغییر ۲ ساعت قفل می‌شود)"
+                                                "Timer Unlocked: Editable (Locks for 1h after change)",
+                                                "تایمر باز است: قابل ویرایش (پس از تغییر ۱ ساعت قفل می‌شود)"
                                             )
                                         },
                                         style = MaterialTheme.typography.labelSmall,
@@ -1407,7 +1401,7 @@ fun AddAppLimitDialog(
     nowMs: Long = System.currentTimeMillis(),
     onDismiss: () -> Unit,
     onCooldownBlocked: (String) -> Unit = {},
-    onSave: (AppUsageLimit) -> Unit
+    onSave: (AppUsageLimit, Boolean) -> Unit
 ) {
     val context = LocalContext.current
     // #10 ANR fix: enumerating ~250 installed apps (two PackageManager
@@ -1425,20 +1419,19 @@ fun AddAppLimitDialog(
     val installedApps = installedAppsState ?: emptyList()
     val appsLoading = installedAppsState == null
 
-    val defaultInitialApp = remember(installedApps, initialLimit) {
+    // #91 (batch 7): NO auto-selection — the picker starts with
+    // nothing selected (it used to pre-select Chrome).
+    val defaultInitialApp = remember(initialLimit) {
         if (initialLimit != null) {
             Pair(initialLimit.appName, initialLimit.packageName)
         } else {
-            val firstInstalled = installedApps.firstOrNull {
-                it.packageName.contains("chrome") || it.packageName.contains("youtube") || it.packageName.contains("settings")
-            } ?: installedApps.firstOrNull()
-            if (firstInstalled != null) {
-                Pair(firstInstalled.appName, firstInstalled.packageName)
-            } else {
-                Pair("Instagram", "com.instagram.android")
-            }
+            Pair("", "")
         }
     }
+    // Apps added in this dialog session, shown at the bottom so
+    // several apps can be added one after another, each with its
+    // own limit (#91).
+    var addedThisSession by remember { mutableStateOf<List<String>>(emptyList()) }
 
     // Keyed on the computed default so the selection follows the app lists
     // when they finish loading (previously the lists were synchronous, so
@@ -1514,8 +1507,8 @@ fun AddAppLimitDialog(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = tr(
-                                "Strict 2-Hour Rule: Once saved, you must wait 2 hours before changing or disabling this app's timer.",
-                                "قانون قفل ۲ ساعته: پس از ذخیره، باید حداقل ۲ ساعت صبر کنید تا بتوانید تایمر این برنامه را تغییر دهید."
+                                "Strict 1-Hour Rule: Once saved, you must wait 1 hour before changing or disabling this app's timer.",
+                                "قانون قفل ۱ ساعته: پس از ذخیره، باید حداقل ۱ ساعت صبر کنید تا بتوانید تایمر این برنامه را تغییر دهید."
                             ),
                             style = MaterialTheme.typography.labelSmall,
                             color = AmberWarning
@@ -1716,6 +1709,20 @@ fun AddAppLimitDialog(
                         }
                     }
 
+                    if (addedThisSession.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = tr(
+                                "Added: ${addedThisSession.joinToString(", ")}",
+                                "اضافه شد: ${addedThisSession.joinToString("، ")}"
+                            ),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = EmeraldShield,
+                            modifier = Modifier.testTag("added_apps_session")
+                        )
+                    }
+
                     Spacer(modifier = Modifier.height(10.dp))
 
                     if (showCustomInput) {
@@ -1822,6 +1829,7 @@ fun AddAppLimitDialog(
         },
         confirmButton = {
             Button(
+                enabled = initialLimit != null || selectedPackage.isNotBlank(),
                 onClick = {
                     val cleanName = selectedAppName.trim().ifEmpty { "Custom App" }
                     val cleanPkg = AppPackageResolver.resolvePackageForCustomInput(
@@ -1833,8 +1841,8 @@ fun AddAppLimitDialog(
                     if (existing != null && existing.isCooldownActive(nowMs)) {
                         onCooldownBlocked(
                             tr(
-                                "2-Hour Cooldown Active: Wait ${existing.formatRemainingCooldown(nowMs)} before modifying ${existing.appName}'s limit.",
-                                "قفل ۲ ساعته فعال است: ${existing.formatRemainingCooldown(nowMs)} صبر کنید."
+                                "1-Hour Cooldown Active: Wait ${existing.formatRemainingCooldown(nowMs)} before modifying ${existing.appName}'s limit.",
+                                "قفل ۱ ساعته فعال است: ${existing.formatRemainingCooldown(nowMs)} صبر کنید."
                             )
                         )
                     } else {
@@ -1846,19 +1854,62 @@ fun AddAppLimitDialog(
                                 dailyLimitMinutes = totalMinutes,
                                 isEnabled = true,
                                 lastModifiedTimestamp = System.currentTimeMillis()
-                            )
+                            ),
+                            false
                         )
                     }
                 },
                 colors = ButtonDefaults.buttonColors(containerColor = CrimsonPrimary),
                 modifier = Modifier.testTag("save_app_limit_button")
             ) {
-                Text(tr("Lock Limit (2h Cooldown)", "ذخیره محدودیت (قفل ۲ ساعته)"), color = Color.White, fontWeight = FontWeight.Bold)
+                Text(tr("Lock Limit (1h Cooldown)", "ذخیره محدودیت (قفل ۱ ساعته)"), color = Color.White, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(tr("Cancel", "انصراف"), color = ObsidianTextSecondary)
+            Row {
+                if (initialLimit == null) {
+                    TextButton(
+                        enabled = selectedPackage.isNotBlank(),
+                        onClick = {
+                            val cleanName = selectedAppName.trim().ifEmpty { "Custom App" }
+                            val cleanPkg = AppPackageResolver.resolvePackageForCustomInput(
+                                appNameInput = cleanName,
+                                packageInput = selectedPackage,
+                                installedApps = installedApps
+                            )
+                            val existing = existingLimits.find { it.packageName == cleanPkg }
+                            if (existing != null && existing.isCooldownActive(nowMs)) {
+                                onCooldownBlocked(
+                                    tr(
+                                        "1-Hour Cooldown Active: Wait ${existing.formatRemainingCooldown(nowMs)} before modifying ${existing.appName}'s limit.",
+                                        "قفل ۱ ساعته فعال است: ${existing.formatRemainingCooldown(nowMs)} صبر کنید."
+                                    )
+                                )
+                            } else {
+                                val totalMinutes = (limitHours * 60).roundToInt().coerceAtLeast(15)
+                                onSave(
+                                    AppUsageLimit(
+                                        packageName = cleanPkg,
+                                        appName = cleanName,
+                                        dailyLimitMinutes = totalMinutes,
+                                        isEnabled = true,
+                                        lastModifiedTimestamp = System.currentTimeMillis()
+                                    ),
+                                    true
+                                )
+                                addedThisSession = addedThisSession + cleanName
+                                selectedAppName = ""
+                                selectedPackage = ""
+                            }
+                        },
+                        modifier = Modifier.testTag("save_and_add_another_button")
+                    ) {
+                        Text(tr("Save & add another", "ذخیره و افزودن بعدی"), color = CrimsonPrimary, fontWeight = FontWeight.Bold)
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(tr("Cancel", "انصراف"), color = ObsidianTextSecondary)
+                }
             }
         }
     )

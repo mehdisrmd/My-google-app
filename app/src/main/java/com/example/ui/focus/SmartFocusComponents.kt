@@ -73,6 +73,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianTextPrimary
 import com.example.ui.theme.ObsidianTextSecondary
 import java.util.Calendar
 import java.util.Locale
@@ -186,7 +187,7 @@ fun SmartFocusDashboardCard(
                                     text = "Smart Focus",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.White,
+                                    color = ObsidianTextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -258,7 +259,7 @@ fun SmartFocusDashboardCard(
                                             text = slot.title,
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (slot.isEnabled) Color.White else ObsidianTextSecondary,
+                                            color = if (slot.isEnabled) ObsidianTextPrimary else ObsidianTextSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -327,7 +328,7 @@ fun SmartFocusDashboardCard(
                             text = "Add Time Slot",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = ObsidianTextPrimary,
                             maxLines = 1,
                             softWrap = false
                         )
@@ -432,7 +433,7 @@ fun SmartFocusSlotsList(
                                 text = "Auto-Schedule Engine",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = ObsidianTextPrimary
                             )
                             Text(
                                 text = if (isSmartFocusEnabled) {
@@ -495,7 +496,7 @@ fun SmartFocusSlotsList(
                                         style = MaterialTheme.typography.labelMedium,
                                         fontFamily = JetBrainsMonoFontFamily,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White,
+                                        color = ObsidianTextPrimary,
                                         maxLines = 1,
                                         softWrap = false
                                     )
@@ -525,7 +526,7 @@ fun SmartFocusSlotsList(
                             text = "No Deep Work Time Slots Scheduled",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = ObsidianTextPrimary
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
@@ -595,7 +596,7 @@ fun SmartFocusSlotsList(
                                         text = slot.title,
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
-                                        color = Color.White,
+                                        color = ObsidianTextPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -679,7 +680,7 @@ fun SmartFocusSlotsList(
                                 text = "Start Focus Lock Now (${slot.getDurationMinutes()}m)",
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
+                                color = ObsidianTextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -764,7 +765,7 @@ fun AddFocusSlotDialog(
                 text = if (initialSlot != null) "Edit Smart Focus Slot" else "Schedule Smart Focus Deep Work",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
         },
         text = {
@@ -833,8 +834,8 @@ fun AddFocusSlotDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = IndigoAccent,
                         unfocusedBorderColor = ObsidianBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary
                     )
                 )
 
@@ -868,7 +869,7 @@ fun AddFocusSlotDialog(
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else ObsidianTextSecondary,
+                                color = if (isSelected) ObsidianTextPrimary else ObsidianTextSecondary,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                             )
                         }
@@ -886,7 +887,7 @@ fun AddFocusSlotDialog(
                         text = String.format(Locale.US, "Start Hour: %02d:00", startHour),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = ObsidianTextPrimary
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         minuteOptions.forEach { minOpt ->
@@ -932,7 +933,7 @@ fun AddFocusSlotDialog(
                         text = "Duration: ${durationMinutes.roundToInt()} mins",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = ObsidianTextPrimary
                     )
                 }
 
@@ -1079,7 +1080,7 @@ fun AddFocusSlotDialog(
             ) {
                 Text(
                     text = if (initialSlot != null) "Update Slot" else "Save Focus Slot",
-                    color = Color.White,
+                    color = ObsidianTextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }

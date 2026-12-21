@@ -61,6 +61,26 @@ object DeviceOwnerManager {
             isAdminActive = isAdminActive(context)
         )
 
+    /**
+     * #85 (batch 7): suspend/unsuspend one package — ONLY when usafe
+     * already IS device owner. This never expands Device Owner scope
+     * (#45 stays as-is); without device ownership it is a no-op and
+     * the caller falls back to best-effort background kill.
+     * A suspended app cannot run or play audio in the background.
+     */
+    fun setPackageSuspended(context: Context, packageName: String, suspended: Boolean): Boolean {
+        if (!isDeviceOwner(context)) return false
+        return try {
+            val failed = dpm(context)?.setPackagesSuspended(
+                adminComponent(context), arrayOf(packageName), suspended
+            )
+            failed.isNullOrEmpty()
+        } catch (e: Exception) {
+            Log.w(TAG, "setPackagesSuspended failed for $packageName", e)
+            false
+        }
+    }
+
     /** Reconcile using the toggle choices stored in preferences. */
     fun reconcile(context: Context) {
         val prefs = ShieldPreferences(context)
