@@ -1,4 +1,7 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.tasks.testing.TestDescriptor
+import org.gradle.api.tasks.testing.TestListener
+import org.gradle.api.tasks.testing.TestResult
 
 plugins {
   alias(libs.plugins.android.application)
@@ -67,7 +70,24 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.addTestListener(object : TestListener {
+          override fun beforeSuite(suite: TestDescriptor) {}
+          override fun afterSuite(suite: TestDescriptor, result: TestResult) {}
+          override fun beforeTest(testDescriptor: TestDescriptor) {}
+          override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {
+            if (result.resultType == TestResult.ResultType.FAILURE) {
+              val msg = result.exception?.message?.take(300)?.replace("\n", " ") ?: ""
+              println("::error::${testDescriptor.className} :: ${testDescriptor.name} :: $msg")
+            }
+          }
+        })
+      }
+    }
+  }
   splits {
     abi {
       isEnable = System.getenv("GITHUB_ACTIONS") == "true" || project.hasProperty("splitAbi")
