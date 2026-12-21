@@ -33,7 +33,12 @@ class BlockEpisodeStreakInvariantTest {
         // Construct once so the first-run initialization has happened.
         ShieldPreferences(RuntimeEnvironment.getApplication())
         val start = System.currentTimeMillis() - threeDaysMs
-        rawPrefs().edit().putLong("key_streak_start_time", start).apply()
+        // #81 (batch 7): the streak only counts while protection is
+        // ON, so anchor it in the protection-on state.
+        rawPrefs().edit()
+            .putLong("key_streak_start_time", start)
+            .putBoolean("key_protection_enabled", true)
+            .apply()
         return start
     }
 
@@ -83,5 +88,19 @@ class BlockEpisodeStreakInvariantTest {
         // And the flag survives a fresh preferences instance (process death).
         val reloaded = ShieldPreferences(RuntimeEnvironment.getApplication())
         assertTrue(reloaded.isPinRelockRequired())
+    }
+
+    @Test
+    fun `streak does not count while protection is off`() {
+        // #81 (batch 7): unverified off-time must not become clean days.
+        ShieldPreferences(RuntimeEnvironment.getApplication())
+        rawPrefs().edit()
+            .putLong("key_streak_start_time", System.currentTimeMillis() - threeDaysMs)
+            .putBoolean("key_protection_enabled", false)
+            .remove("key_streak_paused_since")
+            .remove("key_streak_total_paused_ms")
+            .apply()
+        val prefs = ShieldPreferences(RuntimeEnvironment.getApplication())
+        assertEquals(0, prefs.getStreakDays())
     }
 }
