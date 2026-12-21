@@ -57,6 +57,7 @@ import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianTextPrimary
 import com.example.ui.theme.ObsidianTextSecondary
 import com.example.util.AppPackageResolver
 import com.example.util.DataUsageBudget
@@ -108,7 +109,7 @@ fun PerAppInternetCard(
                         text = tr("Per-App Internet Access", "دسترسی اینترنت برنامه‌ها"),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = ObsidianTextPrimary
                     )
                     Text(
                         text = tr(
@@ -240,7 +241,7 @@ private fun PerAppRuleRow(
                     text = appLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color.White
+                    color = ObsidianTextPrimary
                 )
                 Text(
                     text = rule.packageName,
@@ -269,7 +270,7 @@ private fun PerAppRuleRow(
             Text(
                 text = tr("Block on Wi-Fi", "مسدود روی وای‌فای"),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
             Switch(
                 checked = rule.blockOnWifi,
@@ -290,7 +291,7 @@ private fun PerAppRuleRow(
             Text(
                 text = tr("Block on mobile data", "مسدود روی داده موبایل"),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
             Switch(
                 checked = rule.blockOnMobile,
@@ -315,7 +316,7 @@ private fun PerAppRuleRow(
             Text(
                 text = tr("Daily cap", "سقف روزانه"),
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
             Text(
                 text = if (rule.dailyCapMb <= 0) {
@@ -380,7 +381,7 @@ private fun PerAppPickerDialog(
         title = {
             Text(
                 text = tr("Add app", "افزودن برنامه"),
-                color = Color.White,
+                color = ObsidianTextPrimary,
                 fontWeight = FontWeight.Bold
             )
         },
@@ -407,8 +408,8 @@ private fun PerAppPickerDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CrimsonPrimary,
                         unfocusedBorderColor = ObsidianBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary,
                         cursorColor = CrimsonPrimary,
                         focusedContainerColor = ObsidianSurface,
                         unfocusedContainerColor = ObsidianSurface
@@ -434,7 +435,7 @@ private fun PerAppPickerDialog(
                                 Text(
                                     text = info.appName,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = Color.White
+                                    color = ObsidianTextPrimary
                                 )
                                 Text(
                                     text = info.packageName,

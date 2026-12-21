@@ -180,7 +180,7 @@ fun KeywordManagerScreen(
                     text = "Blocked Content Rules",
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = ObsidianTextPrimary
                 )
                 Text(
                     text = "Manage your custom words & domains that trigger immediate screen lockdown",
@@ -248,8 +248,8 @@ fun KeywordManagerScreen(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CrimsonPrimary,
                         unfocusedBorderColor = ObsidianBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary
                     )
                 )
             }
@@ -288,7 +288,7 @@ fun KeywordManagerScreen(
                                 text = "${selectedIds.size} selected",
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White
+                                color = ObsidianTextPrimary
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             TextButton(
@@ -374,7 +374,7 @@ fun KeywordManagerScreen(
             }
 
             // Room for the FAB, so the last rows can scroll clear of it.
-            item { Spacer(modifier = Modifier.height(84.dp)) }
+            item { Spacer(modifier = Modifier.height(144.dp)) }
         }
 
         // FAB to add custom keywords/domains
@@ -503,7 +503,7 @@ private fun AdultBlockCard(
                             text = tr("Block All Adult Sites", "مسدود کردن همهٔ سایت‌های بزرگسال"),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            color = ObsidianTextPrimary
                         )
                         Text(
                             text = tr(
@@ -585,7 +585,7 @@ private fun AdultBlockCard(
                 text = tr("List repositories", "مخازن فهرست"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
             if (blocklistSources.isEmpty()) {
                 Text(
@@ -619,7 +619,7 @@ private fun AdultBlockCard(
                                 text = source.name,
                                 style = MaterialTheme.typography.bodySmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (failed) CrimsonPrimary else Color.White
+                                color = if (failed) CrimsonPrimary else ObsidianTextPrimary
                             )
                             Text(
                                 text = if (failed) {
@@ -704,8 +704,8 @@ private fun AdultBlockCard(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = CrimsonPrimary,
                     unfocusedBorderColor = ObsidianBorder,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = ObsidianTextPrimary,
+                    unfocusedTextColor = ObsidianTextPrimary,
                     cursorColor = CrimsonPrimary,
                     focusedContainerColor = ObsidianSurface,
                     unfocusedContainerColor = ObsidianSurface
@@ -736,8 +736,8 @@ private fun AdultBlockCard(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CrimsonPrimary,
                         unfocusedBorderColor = ObsidianBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary,
                         cursorColor = CrimsonPrimary,
                         focusedContainerColor = ObsidianSurface,
                         unfocusedContainerColor = ObsidianSurface
@@ -793,7 +793,7 @@ private fun AdultBlockCard(
                 ),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
+                color = ObsidianTextPrimary,
                 modifier = Modifier.testTag("blocklist_total_domains_count")
             )
             var blocklistSearchQuery by remember { mutableStateOf("") }
@@ -835,8 +835,8 @@ private fun AdultBlockCard(
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = CrimsonPrimary,
                     unfocusedBorderColor = ObsidianBorder,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
+                    focusedTextColor = ObsidianTextPrimary,
+                    unfocusedTextColor = ObsidianTextPrimary,
                     cursorColor = CrimsonPrimary,
                     focusedContainerColor = ObsidianSurface,
                     unfocusedContainerColor = ObsidianSurface
@@ -869,7 +869,7 @@ private fun AdultBlockCard(
                             Text(
                                 text = domain,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = Color.White,
+                                color = ObsidianTextPrimary,
                                 modifier = Modifier.padding(vertical = 2.dp)
                             )
                         }
@@ -885,7 +885,7 @@ private fun AdultBlockCard(
                 text = tr("Sites you added yourself", "سایت‌هایی که خودتان اضافه کردید"),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
             if (userBlocklistDomains.isEmpty()) {
                 Text(
@@ -906,7 +906,7 @@ private fun AdultBlockCard(
                         Text(
                             text = domain,
                             style = MaterialTheme.typography.bodySmall,
-                            color = Color.White,
+                            color = ObsidianTextPrimary,
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(end = 8.dp)
@@ -949,8 +949,8 @@ private fun AdultBlockCard(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CrimsonPrimary,
                         unfocusedBorderColor = ObsidianBorder,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary,
                         cursorColor = CrimsonPrimary,
                         focusedContainerColor = ObsidianSurface,
                         unfocusedContainerColor = ObsidianSurface
@@ -1027,14 +1027,14 @@ fun BlockLogView(
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "Back",
-                    tint = Color.White
+                    tint = ObsidianTextPrimary
                 )
             }
             Text(
                 text = tr("Block Log", "گزارش مسدودی‌ها"),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
         }
         IncidentHistoryScreen(
@@ -1096,13 +1096,13 @@ private fun CustomKeywordRow(
                 Icon(
                     imageVector = Icons.Default.Delete,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = ObsidianTextPrimary,
                     modifier = Modifier.align(Alignment.CenterStart)
                 )
                 Icon(
                     imageVector = Icons.Default.Delete,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = ObsidianTextPrimary,
                     modifier = Modifier.align(Alignment.CenterEnd)
                 )
             }
@@ -1184,7 +1184,7 @@ fun KeywordItemCard(
                         .size(36.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(
-                            if (isDomain) Color(0xFF1E293B)
+                            if (isDomain) ObsidianElevated
                             else CrimsonPrimary.copy(alpha = 0.15f)
                         ),
                     contentAlignment = Alignment.Center
@@ -1204,7 +1204,7 @@ fun KeywordItemCard(
                         text = keyword.text,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (keyword.isEnabled) Color.White else ObsidianTextSecondary
+                        color = if (keyword.isEnabled) ObsidianTextPrimary else ObsidianTextSecondary
                     )
                     Text(
                         text = when (keyword.category) {
@@ -1268,7 +1268,7 @@ fun AddCustomRuleDialog(
                 text = "Add Block Rules (Single or Multi-Word)",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = ObsidianTextPrimary
             )
         },
         text = {
@@ -1321,8 +1321,8 @@ fun AddCustomRuleDialog(
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = CrimsonPrimary,
                         unfocusedBorderColor = ObsidianCard,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
+                        focusedTextColor = ObsidianTextPrimary,
+                        unfocusedTextColor = ObsidianTextPrimary
                     )
                 )
 
@@ -1338,7 +1338,7 @@ fun AddCustomRuleDialog(
                     Text(
                         text = "Keywords / Phrases",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White,
+                        color = ObsidianTextPrimary,
                         modifier = Modifier.padding(start = 4.dp, end = 12.dp)
                     )
 
@@ -1350,7 +1350,7 @@ fun AddCustomRuleDialog(
                     Text(
                         text = "Website Domains",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White,
+                        color = ObsidianTextPrimary,
                         modifier = Modifier.padding(start = 4.dp)
                     )
                 }

@@ -115,7 +115,9 @@ object WeeklyActivityCalculator {
                     relapseEpochDays = preferences.getRelapseEpochDaysInRange(
                         todayEpochDay - 6,
                         todayEpochDay
-                    )
+                    ),
+                    streakStartEpochDay = java.util.concurrent.TimeUnit.MILLISECONDS
+                        .toDays(preferences.getStreakStartTimestamp())
                 )
             }
             DailyActivityMetric(
@@ -145,11 +147,15 @@ object StreakDayClassifier {
         dayEpochDay: Long,
         todayEpochDay: Long,
         firstInstallEpochDay: Long,
-        relapseEpochDays: Set<Long>
+        relapseEpochDays: Set<Long>,
+        // #81 (batch 7): days before the (protection-on) streak
+        // started are not clean days.
+        streakStartEpochDay: Long = Long.MIN_VALUE
     ): CalendarDayStatus {
         return when {
             dayEpochDay > todayEpochDay -> CalendarDayStatus.PRE_INSTALL_GRAY
             dayEpochDay < firstInstallEpochDay -> CalendarDayStatus.PRE_INSTALL_GRAY
+            dayEpochDay < streakStartEpochDay -> CalendarDayStatus.PRE_INSTALL_GRAY
             relapseEpochDays.contains(dayEpochDay) -> CalendarDayStatus.RELAPSE_DAY
             dayEpochDay == todayEpochDay -> CalendarDayStatus.TODAY_IN_PROGRESS
             else -> CalendarDayStatus.CLEAN_STREAK_DAY

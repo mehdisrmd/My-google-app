@@ -1,6 +1,7 @@
 package com.example.service
 
 import android.accessibilityservice.AccessibilityService
+import android.app.ActivityManager
 import android.app.KeyguardManager
 import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
@@ -225,6 +226,7 @@ class ShieldAccessibilityService : AccessibilityService() {
     /** #51: the Settings VPN section ejection logs once per entry episode. */
     @Volatile
     private var vpnSectionEjectLogged = false
+    private var usageAccessEjectLogged = false
 
     private val connectivityManager: ConnectivityManager? by lazy {
         getSystemService(ConnectivityManager::class.java)
@@ -557,7 +559,7 @@ class ShieldAccessibilityService : AccessibilityService() {
                     //     NetworkCallback's backstop. Both follow the
                     //     VPN toggle only, independent of master
                     //     protection — like the tamper guards below.
-                    if (checkVpnSettingsSection(rootNode, activePkg)) {
+                    if (checkVpnSettingsSection(rootNode, activePkg) || checkUsageAccessSettingsSection(rootNode, activePkg)) {
                         continue
                     }
                     maybeKnockForeignVpn()
@@ -741,11 +743,20 @@ class ShieldAccessibilityService : AccessibilityService() {
                     //    screen off or the phone locked there is no foreground
                     //    app in use, and counting the last one could trigger a
                     //    daily-limit block the user never earned.
-                    if (activePkg.isNotBlank() &&
-                        activePkg != packageName &&
-                        !isSystemLauncherOrKeyboard(activePkg) &&
+                    // #86 (batch 7): usage accrues ONLY for the real
+                    // foreground window (rootPkg). The fallback chain
+                    // (recent-foreground / lastForegroundPackage) can
+                    // name an app that is merely playing audio in the
+                    // background — that time must NOT count.
+                    val usagePkg = rootPkg.takeIf {
+                        it.isNotBlank() && !isIgnoredSystemUiPackage(it)
+                    }.orEmpty()
+                    if (usagePkg.isNotBlank() &&
+                        usagePkg != packageName &&
+                        !isSystemLauncherOrKeyboard(usagePkg) &&
                         isScreenInteractive()
                     ) {
+                        val activePkg = usagePkg
                         val elapsedSec = if (lastUsageTickTimestamp > 0L) {
 
                             ((now - lastUsageTickTimestamp) / 1000L).toInt().coerceIn(1, 5)
@@ -761,6 +772,16 @@ class ShieldAccessibilityService : AccessibilityService() {
                                 candidatePackage = activePkg,
                                 context = this@ShieldAccessibilityService
                             )
+                        }
+                        // #85: a suspended app that is back under its
+                        // limit (new day / reset) is unsuspended.
+                        for (limit in cachedAppLimits) {
+                            if (preferences.getTodayAppUsageMinutes(limit.packageName, limit.appName) <
+                                limit.dailyLimitMinutes
+                            ) {
+                                com.example.deviceowner.DeviceOwnerManager
+                                    .setPackageSuspended(this@ShieldAccessibilityService, limit.packageName, false)
+                            }
                         }
                         if (matchedLimit != null) {
                             val usedMins = preferences.getTodayAppUsageMinutes(
@@ -917,7 +938,7 @@ class ShieldAccessibilityService : AccessibilityService() {
         //    ejects instantly while the Block VPN toggle is on — checked
         //    BEFORE the tamper scan below, which would otherwise turn
         //    the same page into a full lockdown.
-        if (checkVpnSettingsSection(rootNode, pkgName)) {
+        if (checkVpnSettingsSection(rootNode, pkgName) || checkUsageAccessSettingsSection(rootNode, pkgName)) {
             return
         }
 
@@ -1171,6 +1192,36 @@ class ShieldAccessibilityService : AccessibilityService() {
     private fun enforceDailyLimitExceeded(matchedLimit: AppUsageLimit, now: Long) {
         val pkg = matchedLimit.packageName
         if (appLimitWarningEngagedPkg == pkg) return
+        // #85 (batch 7): stop the app itself, background audio
+        // included. Device Owner suspend is the real force-stop;
+        // without it, best-effort: kill background processes and
+        // take transient audio focus so playback pauses.
+        val suspended = com.example.deviceowner.DeviceOwnerManager
+            .setPackageSuspended(this, pkg, true)
+        if (!suspended) {
+            try {
+                (getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+                    ?.killBackgroundProcesses(pkg)
+            } catch (_: Exception) {
+            }
+            try {
+                val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    audioManager?.requestAudioFocus(
+                        android.media.AudioFocusRequest.Builder(
+                            AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                        ).build()
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    audioManager?.requestAudioFocus(
+                        null, AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+                    )
+                }
+            } catch (_: Exception) {
+            }
+        }
         val opensToday = preferences.getTodayAppLimitOpens(pkg)
         when (BlockEscalationPolicy.appLimitAction(opensToday)) {
             BlockEscalationPolicy.AppLimitAction.WARNING -> {
@@ -2166,6 +2217,42 @@ class ShieldAccessibilityService : AccessibilityService() {
                 durationMinutes = 0,
                 screenshotPath = null,
                 blockReason = BlockLogPolicy.reasonFor("VPN Settings Page Blocked"),
+                blockedUrl = null
+            )
+        }
+        return true
+    }
+
+    /**
+     * #79 (batch 7): while protection is ON and Usage Access is
+     * granted, the Settings "Usage data access" page ejects at once
+     * (like the VPN section, #51) so the permission cannot be cut
+     * while a limit depends on it. When the permission is NOT yet
+     * granted the page stays reachable — that is the grant flow.
+     */
+    private fun checkUsageAccessSettingsSection(
+        rootNode: AccessibilityNodeInfo?,
+        pkg: String
+    ): Boolean {
+        if (!preferences.getIsProtectionEnabled()) return false
+        if (!ShieldPreferences.hasUsageStatsPermission(this)) return false
+        if (rootNode == null || pkg.isBlank() || !isSettingsHostPackage(pkg)) {
+            usageAccessEjectLogged = false
+            return false
+        }
+        if (!TextContentScanner.isUsageAccessSettingsPage(rootNode, pkg)) {
+            usageAccessEjectLogged = false
+            return false
+        }
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (!usageAccessEjectLogged) {
+            usageAccessEjectLogged = true
+            recordIncidentNow(
+                triggerWord = "Usage Access Settings Page Blocked",
+                sourceApp = "System Settings",
+                durationMinutes = 0,
+                screenshotPath = null,
+                blockReason = BlockLogPolicy.reasonFor("Usage Access Settings Page Blocked"),
                 blockedUrl = null
             )
         }

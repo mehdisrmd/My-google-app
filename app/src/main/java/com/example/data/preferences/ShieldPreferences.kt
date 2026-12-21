@@ -25,6 +25,7 @@ import com.example.ui.theme.SeasonalTheme
 import com.example.util.BlockEscalationPolicy
 import com.example.util.DayMath
 import com.example.util.PinSecurity
+import com.example.widget.SmartFocusWidgetProvider
 import com.example.widget.StreakWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -575,6 +576,25 @@ class ShieldPreferences(private val context: Context) {
         // Protection can never be switched off in the middle of a running lock.
         if (!enabled && isCurrentlyLocked()) return
         val editor = prefs.edit().putBoolean(KEY_PROTECTION_ENABLED, enabled)
+        // #81 (batch 7): the clean streak only counts while
+        // protection is ON. Turning it off pauses the streak clock;
+        // turning it back on resumes from where it paused.
+        val nowMs = System.currentTimeMillis()
+        if (!enabled) {
+            if (prefs.getLong(KEY_STREAK_PAUSED_SINCE, 0L) == 0L) {
+                editor.putLong(KEY_STREAK_PAUSED_SINCE, nowMs)
+            }
+        } else {
+            val pausedSince = prefs.getLong(KEY_STREAK_PAUSED_SINCE, 0L)
+            if (pausedSince > 0L) {
+                editor.putLong(
+                    KEY_STREAK_TOTAL_PAUSED_MS,
+                    prefs.getLong(KEY_STREAK_TOTAL_PAUSED_MS, 0L) +
+                        (nowMs - pausedSince).coerceAtLeast(0L)
+                )
+                editor.putLong(KEY_STREAK_PAUSED_SINCE, 0L)
+            }
+        }
         if (enabled) {
             // Re-arming the shield consumes any pending/elapsed uninstall
             // unlock: switching protection off again needs a fresh wait.
@@ -1284,6 +1304,7 @@ class ShieldPreferences(private val context: Context) {
     fun setSmartFocusEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_SMART_FOCUS_ENABLED, enabled).apply()
         _isSmartFocusEnabled.value = enabled
+        SmartFocusWidgetProvider.updateAllWidgets(context)
     }
 
     fun wasFocusSlotTriggeredToday(
@@ -1498,8 +1519,26 @@ class ShieldPreferences(private val context: Context) {
     }
 
     fun getStreakDays(): Int {
+        val now = System.currentTimeMillis()
+        // #81 migration: protection is OFF and no pause was ever
+        // recorded (pre-batch-7 state, e.g. "9d" counted while off).
+        // Those days were never verified — restart the clock paused
+        // at zero until protection is turned on.
+        if (!getIsProtectionEnabled() &&
+            prefs.getLong(KEY_STREAK_PAUSED_SINCE, 0L) == 0L &&
+            prefs.getLong(KEY_STREAK_TOTAL_PAUSED_MS, 0L) == 0L
+        ) {
+            prefs.edit()
+                .putLong(KEY_STREAK_START_TIME, now)
+                .putLong(KEY_STREAK_PAUSED_SINCE, now)
+                .apply()
+            _streakStartTimestamp.value = now
+        }
         val start = getStreakStartTimestamp()
-        val diff = (System.currentTimeMillis() - start).coerceAtLeast(0L)
+        val pausedSince = prefs.getLong(KEY_STREAK_PAUSED_SINCE, 0L)
+        val pausedMs = prefs.getLong(KEY_STREAK_TOTAL_PAUSED_MS, 0L) +
+            if (pausedSince > 0L) (now - pausedSince).coerceAtLeast(0L) else 0L
+        val diff = (now - start - pausedMs).coerceAtLeast(0L)
         val currentDays = (diff / TimeUnit.DAYS.toMillis(1)).toInt()
         val recordedBest = prefs.getInt(KEY_LONGEST_STREAK, 0)
         if (currentDays > recordedBest) {
@@ -1584,6 +1623,11 @@ class ShieldPreferences(private val context: Context) {
             .putInt(KEY_SLIPS_COUNT, slips)
             .putString(KEY_LAST_SLIP_REASON, reason)
             .putBoolean("relapse_day_$todayEpochDay", true)
+            .putLong(KEY_STREAK_TOTAL_PAUSED_MS, 0L)
+            .putLong(
+                KEY_STREAK_PAUSED_SINCE,
+                if (getIsProtectionEnabled()) 0L else now
+            )
             .apply()
 
         _streakStartTimestamp.value = now
@@ -2003,6 +2047,8 @@ class ShieldPreferences(private val context: Context) {
         private const val KEY_ACTIVE_LOCK_SCOPE = "key_active_lock_scope"
         private const val KEY_LAST_INCIDENT_TIME = "key_last_incident_time"
         private const val KEY_STREAK_START_TIME = "key_streak_start_time"
+        private const val KEY_STREAK_PAUSED_SINCE = "key_streak_paused_since"
+        private const val KEY_STREAK_TOTAL_PAUSED_MS = "key_streak_total_paused_ms"
         private const val KEY_LONGEST_STREAK = "key_longest_streak"
         private const val KEY_SLIPS_COUNT = "key_slips_count"
 

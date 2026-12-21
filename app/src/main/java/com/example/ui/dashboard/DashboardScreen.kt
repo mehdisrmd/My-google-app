@@ -249,13 +249,18 @@ fun DashboardScreen(
     var hasNotificationPermission by remember {
         mutableStateOf(checkNotificationPermission(context))
     }
+    // #80 (batch 7): Usage Access joins the single upfront setup list
+    // instead of only being asked later on the Limits page.
+    var hasUsageAccessPermission by remember {
+        mutableStateOf(ShieldPreferences.hasUsageStatsPermission(context))
+    }
 
     // The master shield can only be enabled after ALL required system
     // permissions are granted (Accessibility, Battery, Notifications).
     // "Display over other apps" is NOT required (#25): the block screen
     // is a normal Activity, nothing draws overlay windows, and the app
     // no longer declares SYSTEM_ALERT_WINDOW.
-    val allPermissionsGranted = isAccessibilityEnabled && isBatteryOptExempt && hasNotificationPermission
+    val allPermissionsGranted = isAccessibilityEnabled && isBatteryOptExempt && hasNotificationPermission && hasUsageAccessPermission
     var showPermissionsNeededHint by remember { mutableStateOf(false) }
 
     // Uninstall Guard: a persisted wall-clock deadline; a 1s ticker keeps
@@ -316,6 +321,7 @@ fun DashboardScreen(
         isAccessibilityEnabled = ShieldPreferences.isAccessibilityServiceEnabled(context)
         isBatteryOptExempt = ShieldPreferences.isIgnoringBatteryOptimizations(context)
         hasNotificationPermission = checkNotificationPermission(context)
+        hasUsageAccessPermission = ShieldPreferences.hasUsageStatsPermission(context)
         deviceOwnerStatus = DeviceOwnerManager.status(context)
     }
 
@@ -342,12 +348,13 @@ fun DashboardScreen(
         // Liquid Glass: translucent surface so the ambient glows shine through.
         ElevatedCard(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.elevatedCardColors(containerColor = ObsidianSurface.copy(alpha = 0.78f)),
+            colors = CardDefaults.elevatedCardColors(containerColor = ObsidianSurface),
             shape = RoundedCornerShape(28.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
                     .background(
                         Brush.linearGradient(
                             colors = if (isProtectionEnabled) listOf(
@@ -363,7 +370,7 @@ fun DashboardScreen(
                     .border(
                         1.5.dp,
                         if (isProtectionEnabled) EmeraldShield.copy(alpha = 0.45f) else CrimsonPrimary.copy(alpha = 0.55f),
-                        RoundedCornerShape(22.dp)
+                        RoundedCornerShape(28.dp)
                     )
                     .padding(16.dp)
             ) {
@@ -466,8 +473,8 @@ fun DashboardScreen(
                         ) {
                             Text(
                                 text = tr(
-                                    "Protection can't turn on yet — grant all permissions in System Setup below first (Accessibility, Overlay, Battery, Notifications).",
-                                    "محافظ هنوز فعال نمی‌شود — ابتدا همه دسترسی‌ها را در بخش تنظیمات سیستم در پایین بدهید (دسترسی‌پذیری، نمایش روی برنامه‌ها، باتری و اعلان‌ها)."
+                                    "Protection can't turn on yet — grant all permissions in System Setup below first (Accessibility, Battery, Usage Access, Notifications).",
+                                    "محافظ هنوز فعال نمی‌شود — ابتدا همه دسترسی‌ها را در بخش تنظیمات سیستم در پایین بدهید (دسترسی‌پذیری، باتری، دسترسی مصرف و اعلان‌ها)."
                                 ),
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
@@ -1537,12 +1544,17 @@ fun DashboardScreen(
                         isAccessibilityEnabled = isAccessibilityEnabled,
                         isBatteryOptExempt = isBatteryOptExempt,
                         hasNotificationPermission = hasNotificationPermission,
+                        hasUsageAccessPermission = hasUsageAccessPermission,
                         onEnableAccessibility = {
                             openAccessibilitySettings(context)
                             checkPermissions()
                         },
                         onDisableBatteryOpt = {
                             ShieldPreferences.requestDisableBatteryOptimization(context)
+                            checkPermissions()
+                        },
+                        onEnableUsageAccess = {
+                            ShieldPreferences.requestUsageStatsPermission(context)
                             checkPermissions()
                         },
                         onEnableNotifications = {
@@ -1555,13 +1567,6 @@ fun DashboardScreen(
                     AllProtectionsActiveCard()
                 }
 
-                BatteryOptimizationCard(
-                    isExempt = isBatteryOptExempt,
-                    onRequestExemption = {
-                        ShieldPreferences.requestDisableBatteryOptimization(context)
-                        checkPermissions()
-                    }
-                )
             }
         }
     }
@@ -2183,8 +2188,10 @@ fun PermissionRequiredCard(
     isAccessibilityEnabled: Boolean,
     isBatteryOptExempt: Boolean,
     hasNotificationPermission: Boolean,
+    hasUsageAccessPermission: Boolean,
     onEnableAccessibility: () -> Unit,
     onDisableBatteryOpt: () -> Unit,
+    onEnableUsageAccess: () -> Unit,
     onEnableNotifications: () -> Unit
 ) {
     // #25: on Android 13+ a sideloaded app cannot enable its accessibility
@@ -2324,6 +2331,52 @@ fun PermissionRequiredCard(
                 }
             }
 
+            // #80 (batch 7): Usage Access is requested here, up front,
+            // with every other required permission — not scattered on
+            // the Limits page later.
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = tr("3. Usage Access", "۳. دسترسی مصرف (Usage Access)"),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = ObsidianTextPrimary
+                    )
+                    Text(
+                        text = if (hasUsageAccessPermission) tr("Active", "فعال") else tr("Required for app & data limits", "لازم برای محدودیت اپ‌ها و داده"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (hasUsageAccessPermission) EmeraldShield else ObsidianTextSecondary
+                    )
+                }
+                if (hasUsageAccessPermission) {
+                    Icon(
+                        imageVector = Icons.Default.CheckCircle,
+                        contentDescription = "Enabled",
+                        tint = EmeraldShield,
+                        modifier = Modifier.size(22.dp)
+                    )
+                } else {
+                    Button(
+                        onClick = onEnableUsageAccess,
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.testTag("enable_usage_access_button")
+                    ) {
+                        Text(
+                            text = tr("Grant", "اعطا"),
+                            color = Color.Black,
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+            }
+
             // #52 (batch 4): the Notifications row is where the
             // POST_NOTIFICATIONS permission lives now — it is never
             // requested at app launch anymore. The row always renders
@@ -2338,7 +2391,7 @@ fun PermissionRequiredCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = tr("3. Notifications", "۳. اعلان‌ها"),
+                        text = tr("4. Notifications", "۴. اعلان‌ها"),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.SemiBold,
                         color = ObsidianTextPrimary
@@ -2371,69 +2424,6 @@ fun PermissionRequiredCard(
                             style = MaterialTheme.typography.labelSmall
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun BatteryOptimizationCard(
-    isExempt: Boolean,
-    onRequestExemption: () -> Unit
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = ObsidianCard),
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(
-            1.dp,
-            if (isExempt) EmeraldShield.copy(alpha = 0.4f) else AmberWarning.copy(alpha = 0.5f)
-        )
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(
-                    imageVector = Icons.Default.Bolt,
-                    contentDescription = null,
-                    tint = if (isExempt) EmeraldShield else AmberWarning,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Column {
-                    Text(
-                        text = tr("Battery Optimization", "بهینه‌سازی باتری"),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = ObsidianTextPrimary
-                    )
-                    Text(
-                        text = if (isExempt) tr("Unrestricted Background Active", "بدون محدودیت در پس‌زمینه") else tr("Tap Disable to keep scanner alive", "برای فعال ماندن دائمی لغو کنید"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isExempt) EmeraldShield else AmberWarning
-                    )
-                }
-            }
-
-            if (!isExempt) {
-                Button(
-                    onClick = onRequestExemption,
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberWarning),
-                    shape = RoundedCornerShape(8.dp),
-                    modifier = Modifier.testTag("disable_battery_opt_button")
-                ) {
-                    Text(
-                        text = tr("Disable", "لغو"),
-                        color = Color.Black,
-                        fontWeight = FontWeight.Bold,
-                        style = MaterialTheme.typography.labelSmall
-                    )
                 }
             }
         }

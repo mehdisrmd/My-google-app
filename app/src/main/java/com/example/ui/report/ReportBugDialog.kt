@@ -147,7 +147,7 @@ fun ReportBugDialog(
                     ) {
                         Text(
                             tr("Send", "ارسال"),
-                            color = Color.White,
+                            color = ObsidianTextPrimary,
                             fontWeight = FontWeight.Bold
                         )
                     }

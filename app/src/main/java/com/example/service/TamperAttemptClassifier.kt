@@ -253,6 +253,30 @@ object TamperAttemptClassifier {
     }
 
     /**
+     * #79 (batch 7): the Settings "Usage data access" page, where
+     * usafe's Usage Access toggle lives. Title match only, in a
+     * Settings host — the service ejects from it while protection
+     * is on and the permission is granted, so it cannot be revoked
+     * mid-limit. Granting (permission not yet held) stays possible.
+     */
+    fun isUsageAccessSettingsPage(
+        screenTexts: List<String>,
+        currentPackage: String
+    ): Boolean {
+        if (screenTexts.isEmpty()) return false
+        val pkgLower = currentPackage.lowercase()
+        val isSettingsHost = pkgLower == "com.android.settings" ||
+            pkgLower.contains("miui.securitycenter") ||
+            pkgLower.contains("permissioncontroller")
+        if (!isSettingsHost) return false
+        val elements = screenTexts.map { it.trim().lowercase() }
+        return elements.any {
+            it == "usage data access" || it == "usage access" ||
+                it == "دسترسی به داده‌های مصرف" || it == "دسترسی مصرف"
+        }
+    }
+
+    /**
      * The VPN profile editor's own wording — #42's lockdown surface.
      * Deliberately NOT the bare phrase "vpn profile": the list page's
      * own "Add VPN profile" button contains it, and the list page must

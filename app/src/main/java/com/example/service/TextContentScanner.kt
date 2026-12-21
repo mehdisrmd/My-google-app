@@ -122,6 +122,18 @@ object TextContentScanner {
         )
     }
 
+    /** #79 (batch 7): wrapper for the pure usage-access page check. */
+    fun isUsageAccessSettingsPage(
+        root: AccessibilityNodeInfo?,
+        currentPackage: String
+    ): Boolean {
+        if (root == null) return false
+        return TamperAttemptClassifier.isUsageAccessSettingsPage(
+            screenTexts = extractScreenText(root),
+            currentPackage = currentPackage
+        )
+    }
+
     /**
      * Checks if the current screen in `currentPackage` matches any enabled `SectionBlockRule`.
      */

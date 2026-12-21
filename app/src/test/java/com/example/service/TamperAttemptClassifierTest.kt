@@ -438,4 +438,16 @@ class TamperAttemptClassifierTest {
             TamperAttemptClassifier.classify(texts, settings, own)
         )
     }
+
+    @Test
+    fun usageAccessPage_detectedInSettings() {
+        val texts = listOf("Usage data access", "usafe", "TickTick")
+        assertEquals(true, TamperAttemptClassifier.isUsageAccessSettingsPage(texts, settings))
+    }
+
+    @Test
+    fun usageAccessPage_ignoredOutsideSettings() {
+        val texts = listOf("Usage data access")
+        assertEquals(false, TamperAttemptClassifier.isUsageAccessSettingsPage(texts, "com.android.chrome"))
+    }
 }

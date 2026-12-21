@@ -73,6 +73,7 @@ import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianTextPrimary
 import com.example.ui.theme.ObsidianTextSecondary
 import com.example.util.JalaliCalendar
 import java.text.SimpleDateFormat
@@ -169,7 +170,7 @@ fun IncidentHistoryScreen(
                     text = tr("Weekly Status & Activity Log", "وضعیت هفتگی و گزارش بلاک‌ها"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White
+                    color = ObsidianTextPrimary
                 )
                 Text(
                     text = tr(
@@ -232,7 +233,7 @@ fun IncidentHistoryScreen(
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        color = ObsidianTextPrimary
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(
@@ -296,7 +297,7 @@ fun IncidentHistoryScreen(
                         ),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        color = ObsidianTextPrimary
                     )
                     Surface(
                         shape = RoundedCornerShape(8.dp),
@@ -352,7 +353,7 @@ fun IncidentHistoryScreen(
                                 text = tr("100% Clean Timeline", "خط زمانی کاملاً پاک"),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White
+                                color = ObsidianTextPrimary
                             )
                             Text(
                                 text = tr(
@@ -403,7 +404,7 @@ fun IncidentHistoryScreen(
                 title = {
                     Text(
                         tr("Clear Incident History", "پاک کردن تاریخچه بلاک‌ها"),
-                        color = Color.White
+                        color = ObsidianTextPrimary
                     )
                 },
                 text = {
@@ -561,7 +562,7 @@ fun IncidentItemCard(
                         ),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = ObsidianTextPrimary,
                         modifier = Modifier
                             .weight(1f)
                             .padding(end = 8.dp)
@@ -675,7 +676,7 @@ fun IncidentDetailDialog(
                         text = tr("Block Details", "جزئیات بلاک"),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = ObsidianTextPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -759,7 +760,7 @@ private fun IncidentDetailRow(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = Color.White,
+            color = ObsidianTextPrimary,
             modifier = Modifier.padding(top = 2.dp, bottom = 10.dp)
         )
     }
