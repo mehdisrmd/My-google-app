@@ -74,6 +74,12 @@ class ShieldPreferences(private val context: Context) {
             val preservedLongestStreak = prefs.getInt(KEY_LONGEST_STREAK, 0)
             val preservedSlipsCount = prefs.getInt(KEY_SLIPS_COUNT, 0)
             val preservedFirstInstallDay = prefs.getLong(KEY_FIRST_INSTALL_EPOCH_DAY, 0L)
+            // #81: preserve the streak pause state across the wipe;
+            // protection goes off in the wipe, so the streak pauses
+            // exactly where it was instead of being zeroed/counted.
+            val preservedPausedSince = prefs.getLong(KEY_STREAK_PAUSED_SINCE, 0L)
+            val preservedTotalPaused = prefs.getLong(KEY_STREAK_TOTAL_PAUSED_MS, 0L)
+            val wasProtectionOn = prefs.getBoolean(KEY_PROTECTION_ENABLED, false)
             val wipe = prefs.edit()
                 .clear()
                 .putBoolean(KEY_FRESH_SCRATCH_V4_INIT, true)
@@ -95,6 +101,15 @@ class ShieldPreferences(private val context: Context) {
                 )
 
                 .putInt(KEY_LONGEST_STREAK, preservedLongestStreak)
+                .putLong(KEY_STREAK_TOTAL_PAUSED_MS, preservedTotalPaused)
+                .putLong(
+                    KEY_STREAK_PAUSED_SINCE,
+                    when {
+                        preservedPausedSince > 0L -> preservedPausedSince
+                        wasProtectionOn -> now
+                        else -> 0L
+                    }
+                )
                 .putInt(KEY_LAST_NOTIFIED_CLEAN_DAY, 0)
                 .putInt(KEY_SLIPS_COUNT, preservedSlipsCount)
                 .putString(KEY_LAST_SLIP_REASON, "")
