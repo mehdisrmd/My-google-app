@@ -83,7 +83,9 @@ import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.EmeraldShield
 import com.example.ui.theme.ObsidianBorder
 import com.example.ui.theme.ObsidianCard
+import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
+import com.example.ui.theme.ObsidianTextPrimary
 import com.example.ui.theme.ObsidianTextSecondary
 import java.text.DateFormat
 import java.util.Date
