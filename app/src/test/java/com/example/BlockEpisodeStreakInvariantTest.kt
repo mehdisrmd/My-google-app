@@ -32,12 +32,17 @@ class BlockEpisodeStreakInvariantTest {
     private fun anchorThreeDayStreak(): Long {
         // Construct once so the first-run initialization has happened.
         ShieldPreferences(RuntimeEnvironment.getApplication())
-        val start = System.currentTimeMillis() - threeDaysMs
+        // A little over 3 days so the day count is 3 even after the
+        // milliseconds spent pausing in the first-run wipe (#81).
+        val start = System.currentTimeMillis() - threeDaysMs - 3_600_000L
         // #81 (batch 7): the streak only counts while protection is
-        // ON, so anchor it in the protection-on state.
+        // ON, so anchor it in the protection-on state with no pause
+        // state left over from another test.
         rawPrefs().edit()
             .putLong("key_streak_start_time", start)
             .putBoolean("key_protection_enabled", true)
+            .remove("key_streak_paused_since")
+            .remove("key_streak_total_paused_ms")
             .apply()
         return start
     }
