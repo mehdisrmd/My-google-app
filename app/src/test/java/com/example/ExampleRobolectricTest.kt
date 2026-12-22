@@ -293,7 +293,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `test custom app limit strict 2 hour modification cooldown`() {
+    fun `test custom app limit strict 1 hour modification cooldown`() {
         val initialTime = 1_700_000_000_000L
         val customLimit = AppUsageLimit(
             packageName = "com.zhiliaoapp.musically",
@@ -305,10 +305,10 @@ class ExampleRobolectricTest {
 
         val thirtyMinsLater = initialTime + (30L * 60L * 1000L)
         assertTrue(customLimit.isCooldownActive(thirtyMinsLater))
-        assertTrue(customLimit.formatRemainingCooldown(thirtyMinsLater).contains("1h 30m"))
+        assertTrue(customLimit.formatRemainingCooldown(thirtyMinsLater).contains("30m 0s"))
 
-        val afterTwoHours = initialTime + AppUsageLimit.COOLDOWN_DURATION_MS + 60_000L
-        assertFalse(customLimit.isCooldownActive(afterTwoHours))
+        val afterOneHour = initialTime + AppUsageLimit.COOLDOWN_DURATION_MS + 60_000L
+        assertFalse(customLimit.isCooldownActive(afterOneHour))
     }
 
     @Test
