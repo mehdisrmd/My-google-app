@@ -74,14 +74,24 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
+        it.testLogging {
+          showStandardStreams = true
+          events("failed")
+          exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        }
         it.addTestListener(object : TestListener {
           override fun beforeSuite(suite: TestDescriptor) {}
-          override fun afterSuite(suite: TestDescriptor, result: TestResult) {}
+          override fun afterSuite(suite: TestDescriptor, result: TestResult) {
+            if (suite.parent == null) {
+              println("::notice title=Test summary::total=${result.testCount} failed=${result.failedTestCount} skipped=${result.skippedTestCount}")
+            }
+          }
           override fun beforeTest(testDescriptor: TestDescriptor) {}
           override fun afterTest(testDescriptor: TestDescriptor, result: TestResult) {
             if (result.resultType == TestResult.ResultType.FAILURE) {
-              val msg = result.exception?.message?.take(300)?.replace("\n", " ") ?: ""
-              println("::error::${testDescriptor.className} :: ${testDescriptor.name} :: $msg")
+              val raw = "${testDescriptor.className} :: ${testDescriptor.name} :: ${result.exception}"
+              val msg = raw.take(500).replace("%", "%25").replace("\n", " ").replace("\r", " ")
+              println("::error file=.github/workflows/android-ci.yml,line=1,title=Failing test::$msg")
             }
           }
         })
