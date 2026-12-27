@@ -11,6 +11,8 @@ import com.example.data.model.BlockedKeyword
 import com.example.data.model.FocusScheduleSlot
 import com.example.data.model.SectionBlockRule
 import com.example.data.preferences.ShieldPreferences
+import com.example.ui.keywords.ruleGateKeyForKeyword
+import com.example.util.DelayedDisableGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -486,12 +488,40 @@ class ShieldRepository(
         return entities.size
     }
 
+    /**
+     * #94 (batch 8): disabling or deleting a CUSTOM rule is gated by
+     * that item's own 15-minute wait + 15-minute window (enforced here
+     * too, not only in the UI). Enabling/adding stays instant.
+     */
+    private fun isCustomRuleGateOpen(id: Long): Boolean {
+        val key = ruleGateKeyForKeyword(id)
+        val requestAt = preferences.getRuleDisableRequests()[key] ?: 0L
+        return DelayedDisableGate.ruleState(
+            requestAt, System.currentTimeMillis()
+        ) is DelayedDisableGate.State.WindowOpen
+    }
+
+    private fun isCustomCategory(category: BlockedCategory): Boolean =
+        category == BlockedCategory.CUSTOM_KEYWORD ||
+            category == BlockedCategory.CUSTOM_DOMAIN
+
     suspend fun toggleKeyword(keyword: BlockedKeyword) {
+        if (keyword.isEnabled && isCustomCategory(keyword.category) &&
+            !isCustomRuleGateOpen(keyword.id)
+        ) return
+        if (!keyword.isEnabled) {
+            preferences.cancelRuleDisableRequest(ruleGateKeyForKeyword(keyword.id))
+        }
         dao.updateKeyword(keyword.copy(isEnabled = !keyword.isEnabled))
     }
 
     suspend fun deleteKeyword(id: Long) {
+        val existing = dao.getAllKeywordsSync().firstOrNull { it.id == id }
+        if (existing != null && isCustomCategory(existing.category) &&
+            !isCustomRuleGateOpen(id)
+        ) return
         dao.deleteKeywordById(id)
+        preferences.clearRuleDisableRequest(ruleGateKeyForKeyword(id))
     }
 
     suspend fun saveAppUsageLimit(

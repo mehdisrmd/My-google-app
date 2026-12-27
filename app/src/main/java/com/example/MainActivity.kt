@@ -759,7 +759,14 @@ fun MainContent(
                             icon = Icons.Default.Shield,
                             label = tr("Shield", "محافظ"),
                             testTag = "nav_tab_dashboard",
-                            onSelect = { currentTab = it }
+                            onSelect = {
+                                // #96 (batch 8): bottom nav must work
+                                // from drawer-opened pages too — clear
+                                // the drawer page so the tapped main
+                                // section actually shows.
+                                drawerPage = null
+                                currentTab = it
+                            }
                         )
                         XBlockerNavItem(
                             tab = ScreenTab.STREAK,
@@ -767,7 +774,14 @@ fun MainContent(
                             icon = Icons.Default.Whatshot,
                             label = tr("Streak", "پاک‌زیستی"),
                             testTag = "nav_tab_streak",
-                            onSelect = { currentTab = it }
+                            onSelect = {
+                                // #96 (batch 8): bottom nav must work
+                                // from drawer-opened pages too — clear
+                                // the drawer page so the tapped main
+                                // section actually shows.
+                                drawerPage = null
+                                currentTab = it
+                            }
                         )
                         XBlockerNavItem(
                             tab = ScreenTab.LIMITS,
@@ -775,7 +789,14 @@ fun MainContent(
                             icon = Icons.Default.HourglassBottom,
                             label = tr("Limits", "محدودیت"),
                             testTag = "nav_tab_limits",
-                            onSelect = { currentTab = it }
+                            onSelect = {
+                                // #96 (batch 8): bottom nav must work
+                                // from drawer-opened pages too — clear
+                                // the drawer page so the tapped main
+                                // section actually shows.
+                                drawerPage = null
+                                currentTab = it
+                            }
                         )
                         XBlockerNavItem(
                             tab = ScreenTab.KEYWORDS,
@@ -783,7 +804,14 @@ fun MainContent(
                             icon = Icons.Default.Block,
                             label = tr("Rules", "قوانین"),
                             testTag = "nav_tab_keywords",
-                            onSelect = { currentTab = it }
+                            onSelect = {
+                                // #96 (batch 8): bottom nav must work
+                                // from drawer-opened pages too — clear
+                                // the drawer page so the tapped main
+                                // section actually shows.
+                                drawerPage = null
+                                currentTab = it
+                            }
                         )
                         XBlockerNavItem(
                             tab = ScreenTab.INFO,
@@ -791,7 +819,14 @@ fun MainContent(
                             icon = Icons.Default.Info,
                             label = tr("Info", "اطلاعات"),
                             testTag = "nav_tab_info",
-                            onSelect = { currentTab = it }
+                            onSelect = {
+                                // #96 (batch 8): bottom nav must work
+                                // from drawer-opened pages too — clear
+                                // the drawer page so the tapped main
+                                // section actually shows.
+                                drawerPage = null
+                                currentTab = it
+                            }
                         )
                     }
                 }
@@ -1172,6 +1207,18 @@ fun MainContent(
                             )
                         },
                         onRemoveUserBlocklistDomain = { domain ->
+                            // #94 (batch 8): enforced here too — the
+                            // site's own 15m wait + 15m window must be
+                            // open before removal actually happens.
+                            val gateKey = com.example.ui.keywords
+                                .ruleGateKeyForSite(domain)
+                            val requestAt = preferences
+                                .getRuleDisableRequests()[gateKey] ?: 0L
+                            if (com.example.util.DelayedDisableGate.ruleState(
+                                    requestAt, System.currentTimeMillis()
+                                ) !is com.example.util.DelayedDisableGate.State.WindowOpen
+                            ) return@KeywordManagerScreen
+                            preferences.clearRuleDisableRequest(gateKey)
                             val previous = preferences.getUserBlocklistDomains()
                             val updated = previous - domain
                             preferences.setUserBlocklistDomains(updated)
@@ -1180,6 +1227,7 @@ fun MainContent(
                                 app.adultBlocklistStore.readDomains().size
                             )
                         },
+                        preferences = preferences,
                         modifier = Modifier.padding(innerPadding)
                     )
                 }

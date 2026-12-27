@@ -24,6 +24,7 @@ import com.example.service.ShieldAccessibilityService
 import com.example.ui.theme.SeasonalTheme
 import com.example.util.BlockEscalationPolicy
 import com.example.util.DayMath
+import com.example.util.DelayedDisableGate
 import com.example.util.PinSecurity
 import com.example.widget.SmartFocusWidgetProvider
 import com.example.widget.StreakWidgetProvider
@@ -191,6 +192,21 @@ class ShieldPreferences(private val context: Context) {
 
     private val _isProtectionEnabled = MutableStateFlow(getIsProtectionEnabled())
     val isProtectionEnabled: StateFlow<Boolean> = _isProtectionEnabled.asStateFlow()
+
+    // #93 (batch 8): wall-clock timestamp of the pending request to
+    // turn master protection OFF (0 = none). Persisted so the 2h wait
+    // and the 1h action window survive restart/reboot.
+    private val _protectionOffRequestAtMs =
+        MutableStateFlow(getProtectionOffRequestAtMs())
+    val protectionOffRequestAtMs: StateFlow<Long> =
+        _protectionOffRequestAtMs.asStateFlow()
+
+    // #94 (batch 8): per-custom-rule disable/delete request timestamps,
+    // keyed "kw:<id>" / "site:<domain>". Each item waits independently.
+    private val _ruleDisableRequests =
+        MutableStateFlow(getRuleDisableRequests())
+    val ruleDisableRequests: StateFlow<Map<String, Long>> =
+        _ruleDisableRequests.asStateFlow()
 
     private val _lockDurationMinutes = MutableStateFlow(getLockDurationMinutes())
     val lockDurationMinutes: StateFlow<Int> = _lockDurationMinutes.asStateFlow()
@@ -590,6 +606,15 @@ class ShieldPreferences(private val context: Context) {
     fun setProtectionEnabled(enabled: Boolean) {
         // Protection can never be switched off in the middle of a running lock.
         if (!enabled && isCurrentlyLocked()) return
+        // #93 (batch 8): turning OFF is gated — a request must have
+        // waited the full 2 hours and still be inside its 1-hour
+        // action window. Turning ON is always instant. Enforced here
+        // (not only in the UI) so no caller can bypass the wait.
+        if (!enabled && getIsProtectionEnabled() &&
+            DelayedDisableGate.masterState(
+                getProtectionOffRequestAtMs(), System.currentTimeMillis()
+            ) !is DelayedDisableGate.State.WindowOpen
+        ) return
         val editor = prefs.edit().putBoolean(KEY_PROTECTION_ENABLED, enabled)
         // #81 (batch 7): the clean streak only counts while
         // protection is ON. Turning it off pauses the streak clock;
@@ -617,9 +642,65 @@ class ShieldPreferences(private val context: Context) {
             editor.putLong(KEY_UNINSTALL_UNLOCK_DEADLINE, 0L)
             _uninstallUnlockDeadline.value = 0L
         }
+        // #93: any completed toggle consumes the off-request — the
+        // next turn-off needs a fresh 2-hour wait.
+        editor.putLong(KEY_PROTECTION_OFF_REQUEST_AT, 0L)
+        _protectionOffRequestAtMs.value = 0L
         editor.apply()
         _isProtectionEnabled.value = enabled
     }
+
+    // ---- #93 (batch 8): master-toggle delayed-off gate ----
+    fun getProtectionOffRequestAtMs(): Long =
+        prefs.getLong(KEY_PROTECTION_OFF_REQUEST_AT, 0L)
+
+    /** Starts (or restarts, after an expired window) the 2h wait. */
+    fun requestProtectionOff(nowMs: Long = System.currentTimeMillis()) {
+        prefs.edit().putLong(KEY_PROTECTION_OFF_REQUEST_AT, nowMs).apply()
+        _protectionOffRequestAtMs.value = nowMs
+    }
+
+    /** Cancelling keeps protection on and drops the pending request. */
+    fun cancelProtectionOffRequest() {
+        prefs.edit().putLong(KEY_PROTECTION_OFF_REQUEST_AT, 0L).apply()
+        _protectionOffRequestAtMs.value = 0L
+    }
+
+    // ---- #94 (batch 8): per-rule delayed disable/delete gate ----
+    fun getRuleDisableRequests(): Map<String, Long> {
+        val raw = prefs.getString(KEY_RULE_DISABLE_REQUESTS, "") ?: ""
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(';').mapNotNull { entry ->
+            val sep = entry.lastIndexOf('|')
+            if (sep <= 0) null
+            else {
+                val ts = entry.substring(sep + 1).toLongOrNull() ?: return@mapNotNull null
+                entry.substring(0, sep) to ts
+            }
+        }.toMap()
+    }
+
+    private fun persistRuleDisableRequests(requests: Map<String, Long>) {
+        // Prune long-expired entries so the stored string stays small.
+        val nowMs = System.currentTimeMillis()
+        val kept = requests.filterValues { ts ->
+            DelayedDisableGate.ruleState(ts, nowMs) !is DelayedDisableGate.State.Expired
+        }
+        val encoded = kept.entries.joinToString(";") { "${it.key}|${it.value}" }
+        prefs.edit().putString(KEY_RULE_DISABLE_REQUESTS, encoded).apply()
+        _ruleDisableRequests.value = kept
+    }
+
+    /** Starts (or restarts, after an expired window) one item's 15m wait. */
+    fun requestRuleDisable(key: String, nowMs: Long = System.currentTimeMillis()) {
+        persistRuleDisableRequests(getRuleDisableRequests() + (key to nowMs))
+    }
+
+    fun cancelRuleDisableRequest(key: String) {
+        persistRuleDisableRequests(getRuleDisableRequests() - key)
+    }
+
+    fun clearRuleDisableRequest(key: String) = cancelRuleDisableRequest(key)
 
     fun getLockDurationMinutes(): Int {
         return prefs.getInt(KEY_LOCK_DURATION_MINUTES, 5)
@@ -2101,6 +2182,8 @@ class ShieldPreferences(private val context: Context) {
         private const val KEY_KEYWORD_GRACE_UNTIL = "key_keyword_grace_until"
         private const val KEY_GITHUB_REPO_SLUG = "key_github_repo_slug"
         private const val KEY_SECTION_EXIT_ONLY_MODE = "key_section_exit_only_mode"
+        private const val KEY_PROTECTION_OFF_REQUEST_AT = "key_protection_off_request_at"
+        private const val KEY_RULE_DISABLE_REQUESTS = "key_rule_disable_requests"
         private const val KEY_FRESH_SCRATCH_V4_INIT = "key_fresh_scratch_v4_init"
         private const val KEY_V04_DEFAULTS_MIGRATED = "key_v04_defaults_migrated"
         private const val KEY_V04_GITHUB_REPO_MIGRATED = "key_v04_github_repo_migrated"

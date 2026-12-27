@@ -63,7 +63,6 @@ import com.example.data.blocklog.ScreenshotStore
 import com.example.data.model.AppUsageLimit
 import com.example.data.model.BlockIncident
 import com.example.data.preferences.ShieldPreferences
-import com.example.ui.components.WeeklyActivityCard
 import com.example.ui.i18n.AppStrings.tr
 import com.example.ui.keywords.KeywordSelection
 import com.example.ui.theme.AppThemeState
@@ -167,15 +166,15 @@ fun IncidentHistoryScreen(
                     .padding(end = 10.dp)
             ) {
                 Text(
-                    text = tr("Weekly Status & Activity Log", "وضعیت هفتگی و گزارش بلاک‌ها"),
+                    text = tr("Activity Log", "گزارش بلاک‌ها"),
                     style = MaterialTheme.typography.headlineSmall,
                     fontWeight = FontWeight.Bold,
                     color = ObsidianTextPrimary
                 )
                 Text(
                     text = tr(
-                        "7-day discipline telemetry and blocked attempt timeline",
-                        "نمای ۷ روزه و خط زمانی تلاش‌های مسدودشده"
+                        "Blocked attempt timeline",
+                        "خط زمانی تلاش‌های مسدودشده"
                     ),
                     style = MaterialTheme.typography.bodySmall,
                     color = ObsidianTextSecondary
@@ -273,14 +272,9 @@ fun IncidentHistoryScreen(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                WeeklyActivityCard(
-                    incidents = incidents,
-                    appLimits = appLimits,
-                    preferences = effectivePrefs,
-                    usageRefreshTrigger = usageRefreshTrigger
-                )
-            }
+            // #95 (batch 8): the Clean Streak Calendar no longer shows
+            // in Block Log (it stays on the dashboard) — this page is
+            // the blocked-attempt timeline only.
 
             item {
                 Row(
@@ -299,22 +293,6 @@ fun IncidentHistoryScreen(
                         fontWeight = FontWeight.Bold,
                         color = ObsidianTextPrimary
                     )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = EmeraldShield.copy(alpha = 0.15f)
-                    ) {
-                        Text(
-                            text = tr(
-                                "$streakDays Days Clean",
-                                "${JalaliCalendar.toPersianDigits(streakDays.toString())} روز پاک"
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            color = EmeraldShield,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
-                    }
                 }
             }
 

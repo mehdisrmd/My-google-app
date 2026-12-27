@@ -132,6 +132,7 @@ import com.example.notification.LockdownNotificationManager
 import com.example.ui.components.MotivationalQuoteBannerCard
 import com.example.ui.components.SecureTypeField
 import com.example.ui.components.WeeklyActivityCard
+import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.AppStrings.tr
 import com.example.ui.security.PinAndPrivacyDashboardSection
 import com.example.ui.security.RestrictedSettingsGuideDialog
@@ -151,6 +152,7 @@ import com.example.ui.theme.ObsidianTextSecondary
 import com.example.service.PerAppFirewall
 import com.example.util.AppPackageResolver
 import com.example.util.DataUsageBudget
+import com.example.util.DelayedDisableGate
 import com.example.util.JalaliCalendar
 import com.example.util.PerAppInternetRule
 import com.example.util.ResolvedAppInfo
@@ -276,6 +278,14 @@ fun DashboardScreen(
         }
     }
     val uninstallUnlockedNow = UninstallGuard.isUnlocked(uninstallUnlockDeadline, uninstallNowMs)
+
+    // #93 (batch 8): master-toggle delayed-off gate. The 1s ticker
+    // above (uninstallNowMs) also drives this countdown.
+    val protectionOffRequestAtMs by effectivePrefs.protectionOffRequestAtMs
+        .collectAsStateWithLifecycle()
+    val protectionOffGateState = DelayedDisableGate.masterState(
+        protectionOffRequestAtMs, uninstallNowMs
+    )
 
     var pendingAntiTamperAction by remember { mutableStateOf<PendingAntiTamperAction?>(null) }
     var showHomeResetStreakYoutubeDialog by remember { mutableStateOf(false) }
@@ -439,7 +449,22 @@ fun DashboardScreen(
                         Switch(
                             checked = isProtectionEnabled,
                             onCheckedChange = { targetEnabled ->
-                                if (targetEnabled && !allPermissionsGranted) {
+                                if (!targetEnabled && isProtectionEnabled &&
+                                    protectionOffGateState !is DelayedDisableGate.State.WindowOpen
+                                ) {
+                                    // #93: no instant off. First tap (or
+                                    // first tap after an expired window)
+                                    // starts the 2-hour wait; taps while
+                                    // waiting do nothing — the countdown
+                                    // notice below explains. Only inside
+                                    // the 1-hour window does the switch
+                                    // actually turn protection off.
+                                    if (protectionOffGateState is DelayedDisableGate.State.Idle ||
+                                        protectionOffGateState is DelayedDisableGate.State.Expired
+                                    ) {
+                                        effectivePrefs.requestProtectionOff()
+                                    }
+                                } else if (targetEnabled && !allPermissionsGranted) {
                                     // Can't enable until every permission is granted:
                                     // keep the shield off and open the System Setup
                                     // section so the user can grant what's missing.
@@ -481,6 +506,68 @@ fun DashboardScreen(
                                 color = AmberWarning,
                                 modifier = Modifier.padding(10.dp)
                             )
+                        }
+                    }
+
+                    // #93 (batch 8): delayed-off countdown / window notice.
+                    if (isProtectionEnabled &&
+                        protectionOffGateState !is DelayedDisableGate.State.Idle
+                    ) {
+                        val gateText = when (val gate = protectionOffGateState) {
+                            is DelayedDisableGate.State.Waiting -> tr(
+                                "Turn-off requested. Protection stays on for " +
+                                    DelayedDisableGate.formatRemaining(gate.remainingMs, AppStrings.isFa) +
+                                    " more — then you have 1 hour to turn it off.",
+                                "درخواست خاموش کردن ثبت شد. محافظ " +
+                                    DelayedDisableGate.formatRemaining(gate.remainingMs, AppStrings.isFa) +
+                                    " دیگر روشن می‌ماند — بعد از آن ۱ ساعت فرصت دارید خاموشش کنید."
+                            )
+                            is DelayedDisableGate.State.WindowOpen -> tr(
+                                "You can turn protection off now — this window closes in " +
+                                    DelayedDisableGate.formatRemaining(gate.remainingMs, AppStrings.isFa) + ".",
+                                "حالا می‌توانید محافظ را خاموش کنید — این فرصت " +
+                                    DelayedDisableGate.formatRemaining(gate.remainingMs, AppStrings.isFa) +
+                                    " دیگر تمام می‌شود."
+                            )
+                            DelayedDisableGate.State.Expired -> tr(
+                                "The 1-hour turn-off window passed unused, so the 2-hour wait is back. Tap the switch to start it again.",
+                                "فرصت ۱ ساعته خاموش کردن بدون استفاده گذشت، پس انتظار ۲ ساعته برگشت. برای شروع دوباره روی دکمه بزنید."
+                            )
+                            DelayedDisableGate.State.Idle -> ""
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = AmberWarning.copy(alpha = 0.15f),
+                            border = BorderStroke(1.dp, AmberWarning),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("protection_off_gate_notice")
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Text(
+                                    text = gateText,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AmberWarning
+                                )
+                                if (protectionOffGateState is DelayedDisableGate.State.Waiting ||
+                                    protectionOffGateState is DelayedDisableGate.State.WindowOpen
+                                ) {
+                                    TextButton(
+                                        onClick = { effectivePrefs.cancelProtectionOffRequest() },
+                                        modifier = Modifier.testTag("protection_off_gate_cancel")
+                                    ) {
+                                        Text(
+                                            text = tr(
+                                                "Cancel — keep protection on",
+                                                "لغو — محافظ روشن بماند"
+                                            ),
+                                            color = AmberWarning,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
