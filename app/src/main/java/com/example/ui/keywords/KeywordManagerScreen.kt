@@ -62,8 +62,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
@@ -78,6 +82,7 @@ import com.example.data.model.BlockedCategory
 import com.example.data.model.BlockedKeyword
 import com.example.data.preferences.ShieldPreferences
 import com.example.ui.history.IncidentHistoryScreen
+import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.AppStrings.tr
 import com.example.ui.theme.CrimsonPrimary
 import com.example.ui.theme.EmeraldShield
@@ -86,7 +91,9 @@ import com.example.ui.theme.ObsidianCard
 import com.example.ui.theme.ObsidianElevated
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianTextPrimary
+import com.example.ui.theme.AmberWarning
 import com.example.ui.theme.ObsidianTextSecondary
+import com.example.util.DelayedDisableGate
 import java.text.DateFormat
 import java.util.Date
 
@@ -97,6 +104,76 @@ import java.util.Date
  * until a later update succeeds).
  */
 enum class SourceUpdateUiState { IDLE, UPDATING, FAILED }
+
+
+/** #94 (batch 8): gate keys — one independent timer per custom rule. */
+fun ruleGateKeyForKeyword(id: Long): String = "kw:$id"
+fun ruleGateKeyForSite(domain: String): String = "site:$domain"
+
+/**
+ * #94 (batch 8): the countdown / window line shown under a custom
+ * rule while its disable/delete gate is pending.
+ */
+@Composable
+private fun RuleGateNotice(
+    state: DelayedDisableGate.State,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (state is DelayedDisableGate.State.Idle) return
+    val text = when (state) {
+        is DelayedDisableGate.State.Waiting -> tr(
+            "Disable/delete unlocks in " +
+                DelayedDisableGate.formatRemaining(state.remainingMs, AppStrings.isFa) +
+                " — then you have 15 minutes to do it.",
+            "غیرفعال/حذف کردن " +
+                DelayedDisableGate.formatRemaining(state.remainingMs, AppStrings.isFa) +
+                " دیگر باز می‌شود — بعد از آن ۱۵ دقیقه فرصت دارید."
+        )
+        is DelayedDisableGate.State.WindowOpen -> tr(
+            "You can disable/delete this now — window closes in " +
+                DelayedDisableGate.formatRemaining(state.remainingMs, AppStrings.isFa) + ".",
+            "حالا می‌توانید این را غیرفعال/حذف کنید — فرصت " +
+                DelayedDisableGate.formatRemaining(state.remainingMs, AppStrings.isFa) +
+                " دیگر تمام می‌شود."
+        )
+        DelayedDisableGate.State.Expired -> tr(
+            "The 15-minute window passed unused, so the 15-minute wait is back. Tap disable/delete to start it again.",
+            "فرصت ۱۵ دقیقه‌ای بدون استفاده گذشت، پس انتظار ۱۵ دقیقه‌ای برگشت. برای شروع دوباره روی غیرفعال/حذف بزنید."
+        )
+        DelayedDisableGate.State.Idle -> ""
+    }
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = AmberWarning.copy(alpha = 0.15f),
+        border = androidx.compose.foundation.BorderStroke(1.dp, AmberWarning),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = AmberWarning,
+                modifier = Modifier.weight(1f)
+            )
+            if (state is DelayedDisableGate.State.Waiting ||
+                state is DelayedDisableGate.State.WindowOpen
+            ) {
+                TextButton(onClick = onCancel) {
+                    Text(
+                        text = tr("Cancel", "لغو"),
+                        color = AmberWarning,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun KeywordManagerScreen(
@@ -121,10 +198,48 @@ fun KeywordManagerScreen(
     sourceUpdateStates: Map<String, SourceUpdateUiState> = emptyMap(),
     onUpdateBlocklistSource: (BlocklistSource) -> Unit = {},
     onSearchBlocklistDomains: suspend (String) -> List<String> = { emptyList() },
+    // #94 (batch 8): per-rule delayed disable/delete gate state.
+    preferences: ShieldPreferences? = null,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
     var showAddDialog by remember { mutableStateOf(false) }
+
+    // #94 (batch 8): per-item 15m wait -> 15m window gate for
+    // disabling/deleting custom rules. A 1s ticker keeps every row's
+    // countdown fresh; request timestamps are persisted in prefs.
+    val gateContext = LocalContext.current
+    val effectivePrefs = remember(gateContext, preferences) {
+        preferences ?: ShieldPreferences(gateContext)
+    }
+    val ruleGateRequests by effectivePrefs.ruleDisableRequests
+        .collectAsStateWithLifecycle()
+    var gateNowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            gateNowMs = System.currentTimeMillis()
+            delay(1000L)
+        }
+    }
+    fun gateStateFor(key: String): DelayedDisableGate.State =
+        DelayedDisableGate.ruleState(ruleGateRequests[key] ?: 0L, gateNowMs)
+    // Returns true when the action may run now (window open). Idle /
+    // expired starts that item's own 15-minute wait; waiting is a no-op
+    // (the row notice shows the countdown).
+    fun attemptGatedAction(key: String): Boolean {
+        return when (gateStateFor(key)) {
+            is DelayedDisableGate.State.WindowOpen -> {
+                effectivePrefs.clearRuleDisableRequest(key)
+                true
+            }
+            DelayedDisableGate.State.Idle,
+            DelayedDisableGate.State.Expired -> {
+                effectivePrefs.requestRuleDisable(key)
+                false
+            }
+            is DelayedDisableGate.State.Waiting -> false
+        }
+    }
 
     // Multi-select state for the Custom Blacklist (#15). Selection is a
     // set of keyword ids; all transitions go through KeywordSelection so the
@@ -213,7 +328,17 @@ fun KeywordManagerScreen(
                     onRestoreDefaultBlocklistSources = onRestoreDefaultBlocklistSources,
                     sourceUpdateStates = sourceUpdateStates,
                     onUpdateBlocklistSource = onUpdateBlocklistSource,
-                    onSearchBlocklistDomains = onSearchBlocklistDomains
+                    onSearchBlocklistDomains = onSearchBlocklistDomains,
+                    ruleGateRequests = ruleGateRequests,
+                    gateNowMs = gateNowMs,
+                    onAttemptRemoveUserDomain = { domain ->
+                        if (attemptGatedAction(ruleGateKeyForSite(domain))) {
+                            onRemoveUserBlocklistDomain(domain)
+                        }
+                    },
+                    onCancelRuleGate = { key ->
+                        effectivePrefs.cancelRuleDisableRequest(key)
+                    }
                 )
             }
 
@@ -306,9 +431,17 @@ fun KeywordManagerScreen(
                             }
                             IconButton(
                                 onClick = {
+                                    // #94: each selected item is gated
+                                    // on its OWN timer — only items in
+                                    // their window are deleted; the
+                                    // rest start their 15-minute wait.
                                     val idsToDelete = selectedIds
                                     exitSelectionMode()
-                                    idsToDelete.forEach { id -> onDeleteKeyword(id) }
+                                    idsToDelete.forEach { id ->
+                                        if (attemptGatedAction(ruleGateKeyForKeyword(id))) {
+                                            onDeleteKeyword(id)
+                                        }
+                                    }
                                 },
                                 enabled = selectedIds.isNotEmpty(),
                                 modifier = Modifier.testTag("custom_selection_delete_button")
@@ -359,8 +492,29 @@ fun KeywordManagerScreen(
                             keyword = item,
                             isSelectionMode = isSelectionMode,
                             isSelected = item.id in selectedIds,
-                            onToggle = { onToggleKeyword(item) },
-                            onDelete = { onDeleteKeyword(item.id) },
+                            gateState = gateStateFor(ruleGateKeyForKeyword(item.id)),
+                            onCancelGate = {
+                                effectivePrefs.cancelRuleDisableRequest(
+                                    ruleGateKeyForKeyword(item.id)
+                                )
+                            },
+                            onToggle = {
+                                // #94: enabling is instant; disabling
+                                // waits out the item's own gate.
+                                if (!item.isEnabled) {
+                                    effectivePrefs.cancelRuleDisableRequest(
+                                        ruleGateKeyForKeyword(item.id)
+                                    )
+                                    onToggleKeyword(item)
+                                } else if (attemptGatedAction(ruleGateKeyForKeyword(item.id))) {
+                                    onToggleKeyword(item)
+                                }
+                            },
+                            onDelete = {
+                                if (attemptGatedAction(ruleGateKeyForKeyword(item.id))) {
+                                    onDeleteKeyword(item.id)
+                                }
+                            },
                             onRowClick = {
                                 if (isSelectionMode) {
                                     selectedIds = KeywordSelection.toggle(selectedIds, item.id)
@@ -428,7 +582,12 @@ private fun AdultBlockCard(
     // #61 (batch 5): per-repo update controls + merged-list search.
     sourceUpdateStates: Map<String, SourceUpdateUiState> = emptyMap(),
     onUpdateBlocklistSource: (BlocklistSource) -> Unit = {},
-    onSearchBlocklistDomains: suspend (String) -> List<String> = { emptyList() }
+    onSearchBlocklistDomains: suspend (String) -> List<String> = { emptyList() },
+    // #94 (batch 8): per-site delayed-remove gate.
+    ruleGateRequests: Map<String, Long> = emptyMap(),
+    gateNowMs: Long = 0L,
+    onAttemptRemoveUserDomain: (String) -> Unit = {},
+    onCancelRuleGate: (String) -> Unit = {}
 ) {
     val lastUpdatedText = remember(blocklistLastUpdatedMs) {
         if (blocklistLastUpdatedMs > 0L) {
@@ -900,30 +1059,42 @@ private fun AdultBlockCard(
                 )
             } else {
                 userBlocklistDomains.sorted().forEach { domain ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = domain,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ObsidianTextPrimary,
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(end = 8.dp)
-                        )
-                        IconButton(
-                            onClick = { onRemoveUserBlocklistDomain(domain) },
-                            modifier = Modifier.testTag("user_blocklist_remove_$domain")
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.Delete,
-                                contentDescription = tr("Remove", "حذف"),
-                                tint = CrimsonPrimary,
-                                modifier = Modifier.size(18.dp)
+                            Text(
+                                text = domain,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ObsidianTextPrimary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 8.dp)
                             )
+                            IconButton(
+                                // #94: removing a user-added site waits
+                                // out that site's own 15-minute gate.
+                                onClick = { onAttemptRemoveUserDomain(domain) },
+                                modifier = Modifier.testTag("user_blocklist_remove_$domain")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = tr("Remove", "حذف"),
+                                    tint = CrimsonPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
+                        RuleGateNotice(
+                            state = DelayedDisableGate.ruleState(
+                                ruleGateRequests[ruleGateKeyForSite(domain)] ?: 0L,
+                                gateNowMs
+                            ),
+                            onCancel = { onCancelRuleGate(ruleGateKeyForSite(domain)) },
+                            modifier = Modifier.padding(bottom = 6.dp)
+                        )
                     }
                 }
             }
@@ -1068,7 +1239,10 @@ private fun CustomKeywordRow(
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onRowClick: () -> Unit,
-    onRowLongClick: () -> Unit
+    onRowLongClick: () -> Unit,
+    // #94 (batch 8): this item's own disable/delete gate state.
+    gateState: DelayedDisableGate.State = DelayedDisableGate.State.Idle,
+    onCancelGate: () -> Unit = {}
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value -> value != SwipeToDismissBoxValue.Settled }
@@ -1082,10 +1256,15 @@ private fun CustomKeywordRow(
         }
     }
 
+    Column(modifier = Modifier.fillMaxWidth()) {
     SwipeToDismissBox(
         state = dismissState,
-        enableDismissFromStartToEnd = !isSelectionMode,
-        enableDismissFromEndToStart = !isSelectionMode,
+        // #94: swipe-delete only inside the item's open window; the
+        // delete button starts the 15-minute wait otherwise.
+        enableDismissFromStartToEnd = !isSelectionMode &&
+            gateState is DelayedDisableGate.State.WindowOpen,
+        enableDismissFromEndToStart = !isSelectionMode &&
+            gateState is DelayedDisableGate.State.WindowOpen,
         modifier = Modifier.testTag("custom_keyword_row_${keyword.id}"),
         backgroundContent = {
             Box(
@@ -1119,6 +1298,12 @@ private fun CustomKeywordRow(
             onRowClick = onRowClick,
             onRowLongClick = onRowLongClick
         )
+    }
+    RuleGateNotice(
+        state = gateState,
+        onCancel = onCancelGate,
+        modifier = Modifier.padding(top = 6.dp)
+    )
     }
 }
 
