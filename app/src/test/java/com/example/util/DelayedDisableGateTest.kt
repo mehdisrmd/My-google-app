@@ -79,7 +79,7 @@ class DelayedDisableGateTest {
     fun `rule - 15m wait then 15m window then expired`() {
         assertEquals(
             DelayedDisableGate.State.Waiting(15 * minute),
-            DelayedDisableGate.ruleState(t0, t0)
+            DelayedDisableGate.stateElapsed(0L, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
         )
         assertEquals(
             DelayedDisableGate.State.Waiting(minute),

@@ -19,8 +19,8 @@ android {
     applicationId = "com.aistudio.shieldblock.qxtvnz"
     minSdk = 24
     targetSdk = 36
-    versionCode = 43
-    versionName = "0.5.43"
+    versionCode = 44
+    versionName = "0.5.44"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
