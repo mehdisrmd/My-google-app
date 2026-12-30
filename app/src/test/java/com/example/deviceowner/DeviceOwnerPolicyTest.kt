@@ -107,7 +107,7 @@ class DeviceOwnerPolicyTest {
             toggleEnabled = false,
             forceStopGuardEnabled = true
         )
-        assertEquals(setOf(Restriction.DISALLOW_APPS_CONTROL), desired)
+        assertTrue(desired.isEmpty()) // #45: app-only, never all-apps
     }
 
     @Test
@@ -122,8 +122,7 @@ class DeviceOwnerPolicyTest {
             setOf(
                 Restriction.BLOCK_OWN_UNINSTALL,
                 Restriction.DISALLOW_DEBUGGING,
-                Restriction.DISALLOW_CONFIG_VPN,
-                Restriction.DISALLOW_APPS_CONTROL
+                Restriction.DISALLOW_CONFIG_VPN
             ),
             desired
         )

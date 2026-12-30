@@ -107,9 +107,12 @@ object DeviceOwnerPolicy {
         if (vpnBlockEnabled) {
             desired.add(Restriction.DISALLOW_CONFIG_VPN)
         }
-        if (forceStopGuardEnabled) {
-            desired.add(Restriction.DISALLOW_APPS_CONTROL)
-        }
+        // #45 owner decision (2026-12-30): protect ONLY usafe, never
+        // all apps. DISALLOW_APPS_CONTROL is therefore NEVER desired;
+        // DeviceOwnerManager clears any legacy value. Force-stop
+        // protection is app-scoped via the accessibility guard on
+        // usafe's own App-info page (best-effort, see classifier).
+        @Suppress("UNUSED_EXPRESSION") forceStopGuardEnabled
         return desired
     }
 

@@ -1227,8 +1227,8 @@ fun DashboardScreen(
                                 )
                                 Text(
                                     text = tr(
-                                        "Prevents force-stopping usafe from Settings, which would kill every guard at once. Hard system block with Device Owner; otherwise usafe's App info page is interrupted.",
-                                        "از توقف اجباری usafe از تنظیمات جلوگیری می‌کند؛ توقفی که همه محافظ‌ها را یکجا از کار می‌اندازد. با مالک دستگاه (Device Owner) مسدودسازی سیستمی و قطعی است؛ در غیر این صورت صفحه اطلاعات usafe قطع می‌شود."
+                                        "App-only protection: interrupts usafe's own App info page in Settings so Force Stop cannot be tapped. Other apps are unaffected. Without Device Owner Android cannot hard-block Force Stop, so this is best-effort if accessibility is off.",
+                                        "محافظت فقط برای خود usafe: صفحه اطلاعات usafe در تنظیمات قطع می‌شود تا دکمه توقف اجباری زده نشود؛ بقیه برنامه‌ها دست‌نخورده‌اند. بدون Device Owner اندروید مسدودسازی قطعی ندارد و اگر دسترسی‌پذیری خاموش باشد این محافظ کار نمی‌کند."
                                     ),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontSize = 11.sp,

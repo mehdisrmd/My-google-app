@@ -205,7 +205,13 @@ object TamperAttemptClassifier {
      */
     private fun hasForceStopSignal(combinedLower: String): Boolean {
         return combinedLower.contains("force stop") ||
-            combinedLower.contains("توقف اجباری")
+            combinedLower.contains("توقف اجباری") ||
+            // #45 app-only: own App-info page variants where the
+            // force-stop label is icon-only / localized differently.
+            // Already gated on mentionsOurApp, so other apps unaffected.
+            ((combinedLower.contains("app info") || combinedLower.contains("اطلاعات برنامه")) &&
+                (combinedLower.contains("uninstall") || combinedLower.contains("حذف نصب") ||
+                 combinedLower.contains("storage") || combinedLower.contains("حافظه")))
     }
 
     /**
