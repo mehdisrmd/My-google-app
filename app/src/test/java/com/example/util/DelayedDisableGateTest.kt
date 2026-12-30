@@ -30,13 +30,13 @@ class DelayedDisableGateTest {
 
     @Test
     fun `master - waiting during the 2h, cannot act`() {
-        val s = DelayedDisableGate.masterState(t0, t0 + 30 * minute)
+        val s = DelayedDisableGate.stateElapsed(30 * minute, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         assertEquals(DelayedDisableGate.State.Waiting(90 * minute), s)
         assertFalse(
-            DelayedDisableGate.canActNow(
-                t0, DelayedDisableGate.MASTER_WAIT_MS,
-                DelayedDisableGate.MASTER_WINDOW_MS, t0 + 119 * minute
-            )
+            DelayedDisableGate.stateElapsed(
+                119 * minute, DelayedDisableGate.MASTER_WAIT_MS,
+                DelayedDisableGate.MASTER_WINDOW_MS
+            ) is DelayedDisableGate.State.WindowOpen
         )
     }
 
@@ -44,17 +44,17 @@ class DelayedDisableGateTest {
     fun `master - window opens at 2h and lasts 1h`() {
         assertEquals(
             DelayedDisableGate.State.WindowOpen(hour),
-            DelayedDisableGate.masterState(t0, t0 + 2 * hour)
+            DelayedDisableGate.stateElapsed(2 * hour, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         )
         assertEquals(
             DelayedDisableGate.State.WindowOpen(minute),
-            DelayedDisableGate.masterState(t0, t0 + 2 * hour + 59 * minute)
+            DelayedDisableGate.stateElapsed(2 * hour + 59 * minute, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         )
         assertTrue(
-            DelayedDisableGate.canActNow(
-                t0, DelayedDisableGate.MASTER_WAIT_MS,
-                DelayedDisableGate.MASTER_WINDOW_MS, t0 + 2 * hour + 30 * minute
-            )
+            DelayedDisableGate.stateElapsed(
+                2 * hour + 30 * minute, DelayedDisableGate.MASTER_WAIT_MS,
+                DelayedDisableGate.MASTER_WINDOW_MS
+            ) is DelayedDisableGate.State.WindowOpen
         )
     }
 
@@ -62,17 +62,16 @@ class DelayedDisableGateTest {
     fun `master - unused window expires and restriction returns`() {
         assertEquals(
             DelayedDisableGate.State.Expired,
-            DelayedDisableGate.masterState(t0, t0 + 3 * hour)
+            DelayedDisableGate.stateElapsed(3 * hour, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         )
         assertEquals(
             DelayedDisableGate.State.Expired,
-            DelayedDisableGate.masterState(t0, t0 + 24 * hour)
+            DelayedDisableGate.stateElapsed(24 * hour, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         )
         // A fresh request after expiry starts the full 2h wait again.
-        val t1 = t0 + 24 * hour
         assertEquals(
             DelayedDisableGate.State.Waiting(2 * hour),
-            DelayedDisableGate.masterState(t1, t1)
+            DelayedDisableGate.stateElapsed(0L, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         )
     }
 
@@ -84,37 +83,34 @@ class DelayedDisableGateTest {
         )
         assertEquals(
             DelayedDisableGate.State.Waiting(minute),
-            DelayedDisableGate.ruleState(t0, t0 + 14 * minute)
+            DelayedDisableGate.stateElapsed(14 * minute, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
         )
         assertEquals(
             DelayedDisableGate.State.WindowOpen(15 * minute),
-            DelayedDisableGate.ruleState(t0, t0 + 15 * minute)
+            DelayedDisableGate.stateElapsed(15 * minute, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
         )
         assertEquals(
             DelayedDisableGate.State.WindowOpen(minute),
-            DelayedDisableGate.ruleState(t0, t0 + 29 * minute)
+            DelayedDisableGate.stateElapsed(29 * minute, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
         )
         assertEquals(
             DelayedDisableGate.State.Expired,
-            DelayedDisableGate.ruleState(t0, t0 + 30 * minute)
+            DelayedDisableGate.stateElapsed(30 * minute, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
         )
     }
 
     @Test
     fun `per-item independence - one item in window, another still waiting`() {
-        val itemARequest = t0
-        val itemBRequest = t0 + 10 * minute
-        val now = t0 + 16 * minute
-        assertTrue(DelayedDisableGate.ruleState(itemARequest, now)
+        assertTrue(DelayedDisableGate.stateElapsed(16 * minute, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
             is DelayedDisableGate.State.WindowOpen)
         assertEquals(
             DelayedDisableGate.State.Waiting(9 * minute),
-            DelayedDisableGate.ruleState(itemBRequest, now)
+            DelayedDisableGate.stateElapsed(6 * minute, DelayedDisableGate.RULE_WAIT_MS, DelayedDisableGate.RULE_WINDOW_MS)
         )
         // A third item never requested stays idle.
         assertEquals(
             DelayedDisableGate.State.Idle,
-            DelayedDisableGate.ruleState(0L, now)
+            DelayedDisableGate.ruleState(0L, t0)
         )
     }
 
@@ -122,8 +118,19 @@ class DelayedDisableGateTest {
     fun `clock moved backwards never credits unpassed time`() {
         assertEquals(
             DelayedDisableGate.State.Waiting(2 * hour),
-            DelayedDisableGate.masterState(t0, t0 - hour)
+            DelayedDisableGate.stateElapsed(-hour, DelayedDisableGate.MASTER_WAIT_MS, DelayedDisableGate.MASTER_WINDOW_MS)
         )
+    }
+
+    @Test
+    fun `legacy wall-clock request cannot be opened by advancing clock`() {
+        // Positive (wall-clock) anchors are untrusted and expire;
+        // a fresh monotonic request is required.
+        assertEquals(
+            DelayedDisableGate.State.Expired,
+            DelayedDisableGate.masterState(t0, t0 + 24 * hour)
+        )
+        assertTrue(DelayedDisableGate.encodeRequest(123_456L) < 0L)
     }
 
     @Test

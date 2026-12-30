@@ -1198,6 +1198,10 @@ fun MainContent(
                             preferences.setBlocklistSources(BlocklistSources.SOURCES)
                         },
                         onAddUserBlocklistDomain = { domain ->
+                            // A re-added domain must not inherit a stale gate.
+                            preferences.clearRuleDisableRequest(
+                                com.example.ui.keywords.ruleGateKeyForSite(domain)
+                            )
                             val previous = preferences.getUserBlocklistDomains()
                             val updated = previous + domain
                             preferences.setUserBlocklistDomains(updated)

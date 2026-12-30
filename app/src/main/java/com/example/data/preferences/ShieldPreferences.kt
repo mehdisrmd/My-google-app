@@ -1,6 +1,7 @@
 package com.example.data.preferences
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.os.SystemClock
 import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
@@ -656,8 +657,9 @@ class ShieldPreferences(private val context: Context) {
 
     /** Starts (or restarts, after an expired window) the 2h wait. */
     fun requestProtectionOff(nowMs: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong(KEY_PROTECTION_OFF_REQUEST_AT, nowMs).apply()
-        _protectionOffRequestAtMs.value = nowMs
+        val encoded = DelayedDisableGate.encodeRequest(SystemClock.elapsedRealtime())
+        prefs.edit().putLong(KEY_PROTECTION_OFF_REQUEST_AT, encoded).apply()
+        _protectionOffRequestAtMs.value = encoded
     }
 
     /** Cancelling keeps protection on and drops the pending request. */
@@ -693,7 +695,8 @@ class ShieldPreferences(private val context: Context) {
 
     /** Starts (or restarts, after an expired window) one item's 15m wait. */
     fun requestRuleDisable(key: String, nowMs: Long = System.currentTimeMillis()) {
-        persistRuleDisableRequests(getRuleDisableRequests() + (key to nowMs))
+        val encoded = DelayedDisableGate.encodeRequest(SystemClock.elapsedRealtime())
+        persistRuleDisableRequests(getRuleDisableRequests() + (key to encoded))
     }
 
     fun cancelRuleDisableRequest(key: String) {

@@ -1,5 +1,7 @@
 package com.example.util
 
+import android.os.SystemClock
+
 /**
  * Batch 8 (#93/#94): the shared "wait, then a window to act" gate.
  *
@@ -37,22 +39,34 @@ object DelayedDisableGate {
         object Expired : State()
     }
 
+    /** Encodes a monotonic (elapsedRealtime) request anchor as a negative Long. */
+    fun encodeRequest(elapsedRealtimeMs: Long): Long = -elapsedRealtimeMs.coerceAtLeast(1L)
+
+    fun stateElapsed(elapsedMs: Long, waitMs: Long, windowMs: Long): State {
+        val elapsed = elapsedMs.coerceAtLeast(0L)
+        return when {
+            elapsed < waitMs -> State.Waiting(waitMs - elapsed)
+            elapsed < waitMs + windowMs -> State.WindowOpen(waitMs + windowMs - elapsed)
+            else -> State.Expired
+        }
+    }
+
     fun state(
         requestAtMs: Long,
         waitMs: Long,
         windowMs: Long,
         nowMs: Long
     ): State {
-        if (requestAtMs <= 0L) return State.Idle
-        // Clock moved backwards: never credit time that has not passed;
-        // the full wait still stands.
-        val elapsed = (nowMs - requestAtMs).coerceAtLeast(0L)
-        return when {
-            elapsed < waitMs -> State.Waiting(waitMs - elapsed)
-            elapsed < waitMs + windowMs ->
-                State.WindowOpen(waitMs + windowMs - elapsed)
-            else -> State.Expired
-        }
+        if (requestAtMs == 0L) return State.Idle
+        // Legacy wall-clock timestamps are not trusted: advancing the
+        // device clock must never open the window, so they expire and
+        // a fresh monotonic request is required.
+        if (requestAtMs > 0L) return State.Expired
+        // Monotonic anchor: wall-clock changes (nowMs) cannot shorten
+        // or lengthen the wait. After a reboot elapsedRealtime resets,
+        // elapsed goes negative and the full wait stands again.
+        val elapsed = SystemClock.elapsedRealtime() + requestAtMs
+        return stateElapsed(elapsed, waitMs, windowMs)
     }
 
     fun masterState(requestAtMs: Long, nowMs: Long): State =

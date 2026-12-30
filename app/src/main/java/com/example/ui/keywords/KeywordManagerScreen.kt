@@ -107,7 +107,7 @@ enum class SourceUpdateUiState { IDLE, UPDATING, FAILED }
 
 
 /** #94 (batch 8): gate keys — one independent timer per custom rule. */
-fun ruleGateKeyForKeyword(id: Long): String = "kw:$id"
+fun ruleGateKeyForKeyword(id: Long, dateAdded: Long): String = "kw:$id:$dateAdded"
 fun ruleGateKeyForSite(domain: String): String = "site:$domain"
 
 /**
@@ -438,7 +438,10 @@ fun KeywordManagerScreen(
                                     val idsToDelete = selectedIds
                                     exitSelectionMode()
                                     idsToDelete.forEach { id ->
-                                        if (attemptGatedAction(ruleGateKeyForKeyword(id))) {
+                                        val item = filteredList.firstOrNull { it.id == id }
+                                        if (item != null && attemptGatedAction(
+                                                ruleGateKeyForKeyword(item.id, item.dateAdded)
+                                            )) {
                                             onDeleteKeyword(id)
                                         }
                                     }
@@ -492,10 +495,10 @@ fun KeywordManagerScreen(
                             keyword = item,
                             isSelectionMode = isSelectionMode,
                             isSelected = item.id in selectedIds,
-                            gateState = gateStateFor(ruleGateKeyForKeyword(item.id)),
+                            gateState = gateStateFor(ruleGateKeyForKeyword(item.id, item.dateAdded)),
                             onCancelGate = {
                                 effectivePrefs.cancelRuleDisableRequest(
-                                    ruleGateKeyForKeyword(item.id)
+                                    ruleGateKeyForKeyword(item.id, item.dateAdded)
                                 )
                             },
                             onToggle = {
@@ -503,15 +506,15 @@ fun KeywordManagerScreen(
                                 // waits out the item's own gate.
                                 if (!item.isEnabled) {
                                     effectivePrefs.cancelRuleDisableRequest(
-                                        ruleGateKeyForKeyword(item.id)
+                                        ruleGateKeyForKeyword(item.id, item.dateAdded)
                                     )
                                     onToggleKeyword(item)
-                                } else if (attemptGatedAction(ruleGateKeyForKeyword(item.id))) {
+                                } else if (attemptGatedAction(ruleGateKeyForKeyword(item.id, item.dateAdded))) {
                                     onToggleKeyword(item)
                                 }
                             },
                             onDelete = {
-                                if (attemptGatedAction(ruleGateKeyForKeyword(item.id))) {
+                                if (attemptGatedAction(ruleGateKeyForKeyword(item.id, item.dateAdded))) {
                                     onDeleteKeyword(item.id)
                                 }
                             },

@@ -493,8 +493,8 @@ class ShieldRepository(
      * that item's own 15-minute wait + 15-minute window (enforced here
      * too, not only in the UI). Enabling/adding stays instant.
      */
-    private fun isCustomRuleGateOpen(id: Long): Boolean {
-        val key = ruleGateKeyForKeyword(id)
+    private fun isCustomRuleGateOpen(keyword: BlockedKeyword): Boolean {
+        val key = ruleGateKeyForKeyword(keyword.id, keyword.dateAdded)
         val requestAt = preferences.getRuleDisableRequests()[key] ?: 0L
         return DelayedDisableGate.ruleState(
             requestAt, System.currentTimeMillis()
@@ -507,10 +507,10 @@ class ShieldRepository(
 
     suspend fun toggleKeyword(keyword: BlockedKeyword) {
         if (keyword.isEnabled && isCustomCategory(keyword.category) &&
-            !isCustomRuleGateOpen(keyword.id)
+            !isCustomRuleGateOpen(keyword)
         ) return
         if (!keyword.isEnabled) {
-            preferences.cancelRuleDisableRequest(ruleGateKeyForKeyword(keyword.id))
+            preferences.cancelRuleDisableRequest(ruleGateKeyForKeyword(keyword.id, keyword.dateAdded))
         }
         dao.updateKeyword(keyword.copy(isEnabled = !keyword.isEnabled))
     }
@@ -518,10 +518,14 @@ class ShieldRepository(
     suspend fun deleteKeyword(id: Long) {
         val existing = dao.getAllKeywordsSync().firstOrNull { it.id == id }
         if (existing != null && isCustomCategory(existing.category) &&
-            !isCustomRuleGateOpen(id)
+            !isCustomRuleGateOpen(existing)
         ) return
         dao.deleteKeywordById(id)
-        preferences.clearRuleDisableRequest(ruleGateKeyForKeyword(id))
+        if (existing != null) {
+            preferences.clearRuleDisableRequest(
+                ruleGateKeyForKeyword(existing.id, existing.dateAdded)
+            )
+        }
     }
 
     suspend fun saveAppUsageLimit(
