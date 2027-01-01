@@ -1,0 +1,68 @@
+# Cleanup old GitHub Actions artifacts — per-repo mode.
+#
+# SAME logic as cleanup_artifacts.py: this workflow only runs that script,
+# it does not re-implement selection in shell/jq.
+#
+# TOKEN COVERAGE: the built-in github.token can only touch THIS repository.
+# To cover all three repos (mehdisrmd/general-glass, mehdisrmd/My-google-app,
+# mehdisrmd/Bale-YouTube-Downloader), install BOTH files in EACH repo:
+#   .github/scripts/cleanup_artifacts.py   (the script)
+#   .github/workflows/cleanup-artifacts.yml (this file)
+# REPOS below is pinned to github.repository to match the token's scope.
+# Central alternative: run the script from cron with a fine-grained PAT
+# (Actions read/write on all three repos) and REPOS listing all three.
+#
+# Safety: scheduled runs execute; manual runs default to dry-run.
+# The script preserves the newest successful artifact per
+# workflow/branch/name, deletes expired or >KEEP_DAYS artifacts, caps
+# deletions, re-checks each artifact before DELETE, and stops on 403/429.
+name: Cleanup old artifacts
+
+on:
+  schedule:
+    # Daily (a 0.5 GB Actions-storage cap can refill within a week).
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Dry-run only (list, delete nothing)'
+        type: boolean
+        default: true
+      keep_days:
+        description: 'Delete artifacts older than this many days (1-365)'
+        type: string
+        default: '7'
+
+# One cleanup at a time per repo; never cancel a run mid-deletion.
+concurrency:
+  group: cleanup-artifacts-${{ github.repository }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read   # checkout the script
+  actions: write   # list/delete this repo's artifacts
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Delete expired/old artifacts (keep newest successful)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # github.token covers only this repo — keep REPOS pinned to it.
+          REPOS: ${{ github.repository }}
+          KEEP_DAYS: ${{ inputs.keep_days || '7' }}
+          MAX_DELETE_PER_REPO: '50'
+          MAX_DELETE_TOTAL: '50'
+          # Scheduled runs execute; manual runs honour the dry_run input
+          # (default true). The script itself also defaults to dry-run.
+          EXECUTE: ${{ github.event_name == 'schedule' || inputs.dry_run == false }}
+        run: |
+          if [ "$EXECUTE" = "true" ]; then
+            python3 .github/scripts/cleanup_artifacts.py --execute
+          else
+            python3 .github/scripts/cleanup_artifacts.py --dry-run
+          fi
