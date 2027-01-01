@@ -97,6 +97,7 @@ jobs:
         with:
           name: X-Blocker-Split-APKs
           path: release-apks/*.apk
+          retention-days: 7
 
       - name: Publish Split CPU APKs to GitHub Releases Automatically
         uses: softprops/action-gh-release@v2
